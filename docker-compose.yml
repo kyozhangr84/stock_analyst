@@ -1,0 +1,20 @@
+services:
+  stock-analyst:
+    build: .
+    image: stock-analyst:latest
+    container_name: stock-analyst
+    ports:
+      - "8888:8888"
+    volumes:
+      # 数据持久化：SQLite + K线缓存不随容器销毁
+      - ./data:/app/data
+      - ./logs:/app/logs
+    env_file:
+      - .env
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

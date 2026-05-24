@@ -65,12 +65,19 @@ def _get_klines_baostock(symbol: str, period: str, count: int) -> pd.DataFrame:
     return df.dropna(subset=["close"]).tail(count).reset_index(drop=True)
 
 
-def get_klines(symbol: str, period: str = "daily", count: int = 300) -> pd.DataFrame:
+def get_klines(symbol: str, period: str = "daily", count: int = 500) -> pd.DataFrame:
     """
-    获取个股K线数据。主源AkShare(东财)，备用baostock。
+    获取个股K线数据。优先本地缓存，降级顺序：AkShare → baostock。
     period: daily/weekly/monthly/60/30/15/5
     返回标准列: date, open, high, low, close, volume
     """
+    # 日/周线走缓存层
+    if period in ("daily", "weekly"):
+        try:
+            from backend.data.kline_cache import get_klines_smart
+            return get_klines_smart(symbol, period, count)
+        except Exception:
+            pass
     period_map = {"daily": "daily", "weekly": "weekly", "monthly": "monthly",
                   "60": "60", "30": "30", "15": "15", "5": "5"}
     ak_period = period_map.get(period, "daily")

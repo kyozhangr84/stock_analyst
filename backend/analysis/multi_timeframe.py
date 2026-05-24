@@ -19,8 +19,8 @@ class MultiFrameSignal:
 
 def analyze_multi_timeframe(symbol: str, name: str = "") -> MultiFrameSignal:
     """日线+周线双周期缠论分析。"""
-    daily_df = get_klines(symbol, period="daily", count=150)
-    weekly_df = get_klines(symbol, period="weekly", count=80)
+    daily_df = get_klines(symbol, period="daily", count=500)
+    weekly_df = get_klines(symbol, period="weekly", count=150)
 
     daily = analyze_stock(symbol, daily_df)
     weekly = analyze_stock(symbol, weekly_df)
