@@ -1,0 +1,327 @@
+"""主应用入口。"""
+import datetime
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pathlib import Path
+import uvicorn
+
+from contextlib import asynccontextmanager
+from backend.analysis.daily_report import generate_sector_report
+from backend.analysis.limit_up_analyzer import analyze_limit_up_stocks
+from backend.analysis.stock_scanner import daily_recommendation_scan, get_hot_sector_analysis
+from backend.analysis.multi_timeframe import analyze_multi_timeframe
+from backend.core.position_manager import get_portfolio, get_portfolio_with_pnl, add_position, remove_position, check_can_buy, check_stop_loss
+from backend.core.tracker import get_stats, get_pending_recommendations, update_result, save_recommendations
+from backend.core.scheduler import start_scheduler, stop_scheduler
+from backend.analysis.backtester import backtest_symbol, batch_backtest
+from backend.trading.broker_interface import get_broker
+from backend.core.config import HOST, PORT
+
+
+@asynccontextmanager
+async def lifespan(application):
+    from backend.core.database import init_db
+    init_db()
+    start_scheduler()
+    yield
+    stop_scheduler()
+
+BASE_DIR = Path(__file__).parent.parent.parent
+templates = Jinja2Templates(directory=str(BASE_DIR / "frontend" / "templates"))
+
+app = FastAPI(title="股票交易分析系统", version="0.2.0", lifespan=lifespan)
+
+# ─── Web页面 ───────────────────────────────────────────────
+
+@app.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    return templates.TemplateResponse(request, "index.html")
+
+
+@app.get("/report", response_class=HTMLResponse)
+async def report_page(request: Request):
+    return templates.TemplateResponse(request, "report.html")
+
+
+@app.get("/positions", response_class=HTMLResponse)
+async def positions_page(request: Request):
+    portfolio = get_portfolio()
+    return templates.TemplateResponse(request, "positions.html", {"portfolio": portfolio})
+
+
+@app.get("/recommend", response_class=HTMLResponse)
+async def recommend_page(request: Request):
+    return templates.TemplateResponse(request, "recommend.html")
+
+
+@app.get("/tracker", response_class=HTMLResponse)
+async def tracker_page(request: Request):
+    return templates.TemplateResponse(request, "tracker.html")
+
+
+# ─── API接口 ───────────────────────────────────────────────
+
+@app.get("/api/sector-report")
+async def api_sector_report():
+    """板块涨跌报告（每日）。"""
+    return generate_sector_report()
+
+
+@app.get("/api/limit-up")
+async def api_limit_up():
+    """涨停股分析。"""
+    return {"stocks": analyze_limit_up_stocks(), "generated_at": datetime.datetime.now().isoformat()}
+
+
+@app.get("/api/portfolio")
+async def api_portfolio(realtime: bool = False):
+    """当前持仓。realtime=true时获取实时价格和盈亏。"""
+    if realtime:
+        return get_portfolio_with_pnl()
+    return get_portfolio()
+
+
+@app.post("/api/portfolio/buy")
+async def api_buy(symbol: str, name: str, shares: int, price: float):
+    """买入记录。"""
+    amount = shares * price
+    check = check_can_buy(symbol, amount)
+    if not check["can_buy"]:
+        raise HTTPException(status_code=400, detail=check["reason"])
+    add_position(symbol, name, shares, price)
+    return {"status": "ok", "message": f"已买入{name} {shares}股 @{price}"}
+
+
+@app.post("/api/portfolio/sell")
+async def api_sell(symbol: str, shares: int, price: float):
+    """卖出记录。"""
+    if not remove_position(symbol, shares, price):
+        raise HTTPException(status_code=404, detail=f"持仓中没有{symbol}")
+    return {"status": "ok", "message": f"已卖出{symbol} {shares}股 @{price}"}
+
+
+@app.get("/api/stop-loss-check/{symbol}")
+async def api_stop_loss(symbol: str, current_price: float):
+    """止损检查。"""
+    return check_stop_loss(symbol, current_price)
+
+
+@app.get("/api/stock-analysis/{symbol}")
+async def api_stock_analysis(symbol: str):
+    """单股分析（缠论+消息+建议）。"""
+    from backend.data.market_data import get_klines
+    from backend.data.news_data import get_all_news_for_stock
+    from backend.analysis.chan_analyzer import analyze_stock
+    from backend.analysis.ai_analyzer import analyze_news_sentiment, generate_trade_decision
+
+    klines = get_klines(symbol, period="daily", count=120)
+    signal = analyze_stock(symbol, klines)
+    news = get_all_news_for_stock(symbol)
+    all_news = news.get("announcements", []) + news.get("em_news", [])
+    news_analysis = analyze_news_sentiment(all_news, symbol)
+    amount_estimate = 30000
+    position_check = check_can_buy(symbol, amount_estimate)
+    decision = generate_trade_decision(signal, news_analysis, position_check)
+
+    return {
+        "symbol": symbol,
+        "chan": {
+            "signal_type": signal.signal_type,
+            "direction": signal.direction,
+            "reason": signal.reason,
+            "price": signal.price,
+            "buy_zone": signal.buy_zone,
+            "stop_loss": signal.stop_loss,
+            "target_price": signal.target_price,
+        },
+        "news": news_analysis,
+        "decision": decision,
+        "position_check": position_check,
+    }
+
+
+@app.get("/api/tracker/stats")
+async def api_tracker_stats():
+    """推荐历史准确率统计。"""
+    return get_stats()
+
+
+@app.get("/api/tracker/pending")
+async def api_tracker_pending():
+    """待跟踪的推荐列表。"""
+    return {"pending": get_pending_recommendations()}
+
+
+@app.post("/api/tracker/update")
+async def api_tracker_update(symbol: str, date: str, exit_price: float, result: str):
+    """更新推荐结果（复盘时调用）。result: 成功/止损/未触发"""
+    update_result(symbol, date, exit_price, result)
+    return {"status": "ok"}
+
+
+@app.get("/api/recommend")
+async def api_recommend(top_sectors: int = 3):
+    """
+    每日推荐扫描（Phase 2核心接口）。
+    扫描热点板块龙头，返回双周期共振买点。
+    警告：扫描耗时约60-120秒，建议非高峰时段调用。
+    """
+    return daily_recommendation_scan(top_sectors=top_sectors)
+
+
+@app.get("/api/hot-sectors")
+async def api_hot_sectors():
+    """热点板块快览（含龙头股列表，无缠论分析，快速接口）。"""
+    return get_hot_sector_analysis()
+
+
+@app.get("/api/stock-analysis-full/{symbol}")
+async def api_stock_analysis_full(symbol: str, name: str = ""):
+    """
+    单股完整分析：日线+周线双周期缠论+消息面+决策。
+    """
+    from backend.data.news_data import get_all_news_for_stock
+    from backend.analysis.ai_analyzer import analyze_news_sentiment, generate_trade_decision
+
+    # 多周期缠论
+    mf = analyze_multi_timeframe(symbol, name)
+
+    # 消息面
+    news = get_all_news_for_stock(symbol)
+    all_news = news.get("announcements", []) + news.get("em_news", [])
+    news_analysis = analyze_news_sentiment(all_news, symbol, name)
+
+    # 决策
+    amount_est = 30000
+    position_check = check_can_buy(symbol, amount_est)
+    decision = generate_trade_decision(mf.daily, news_analysis, position_check)
+
+    return {
+        "symbol": symbol,
+        "name": name,
+        "multi_timeframe": {
+            "resonance": mf.resonance,
+            "combined_signal": mf.combined_signal,
+            "combined_reason": mf.combined_reason,
+            "score": mf.score,
+            "daily": {
+                "signal_type": mf.daily.signal_type,
+                "direction": mf.daily.direction,
+                "reason": mf.daily.reason,
+                "price": mf.daily.price,
+                "buy_zone": mf.daily.buy_zone,
+                "stop_loss": mf.daily.stop_loss,
+                "target_price": mf.daily.target_price,
+            },
+            "weekly": {
+                "signal_type": mf.weekly.signal_type,
+                "direction": mf.weekly.direction,
+                "reason": mf.weekly.reason,
+            },
+        },
+        "news": news_analysis,
+        "decision": decision,
+        "position_check": position_check,
+    }
+
+
+# ─── 回测 ──────────────────────────────────────────────────
+
+@app.get("/backtest", response_class=HTMLResponse)
+async def backtest_page(request: Request):
+    return templates.TemplateResponse(request, "backtest.html")
+
+
+@app.get("/api/backtest/{symbol}")
+async def api_backtest(symbol: str, name: str = "", months: int = 6):
+    """单股缠论策略回测。months: 回测月数（默认6）。"""
+    from dataclasses import asdict
+    report = backtest_symbol(symbol, name, months)
+    return asdict(report)
+
+
+@app.post("/api/backtest/batch")
+async def api_backtest_batch(symbols: list[dict], months: int = 6):
+    """批量回测。body: [{"代码":"000001","名称":"平安银行"}]"""
+    return {"results": batch_backtest(symbols, months)}
+
+
+# ─── 交易接口 ─────────────────────────────────────────────
+
+@app.get("/api/broker/account")
+async def api_broker_account():
+    """账户信息（模拟盘或实盘）。"""
+    broker = get_broker()
+    return broker.get_account_info()
+
+
+@app.post("/api/broker/buy")
+async def api_broker_buy(symbol: str, shares: int, price: float = 0):
+    """下买单（模拟盘自动记录，实盘需配置QMT）。"""
+    check = check_can_buy(symbol, shares * price)
+    if not check["can_buy"]:
+        raise HTTPException(status_code=400, detail=check["reason"])
+    broker = get_broker()
+    from dataclasses import asdict
+    order = broker.buy(symbol, shares, price)
+    return asdict(order)
+
+
+@app.post("/api/broker/sell")
+async def api_broker_sell(symbol: str, shares: int, price: float = 0):
+    """下卖单。"""
+    broker = get_broker()
+    from dataclasses import asdict
+    order = broker.sell(symbol, shares, price)
+    return asdict(order)
+
+
+# ─── 系统健康 ─────────────────────────────────────────────
+
+@app.get("/api/health")
+async def api_health():
+    """系统健康检查。"""
+    import datetime as dt
+    from backend.core.database import DB_PATH
+    checks = {}
+
+    # 数据库
+    checks["database"] = "ok" if DB_PATH.exists() else "missing"
+
+    # AkShare
+    try:
+        import akshare as ak
+        checks["akshare"] = "ok"
+    except Exception:
+        checks["akshare"] = "error"
+
+    # czsc
+    try:
+        import czsc
+        checks["czsc"] = czsc.__version__
+    except Exception:
+        checks["czsc"] = "error"
+
+    # Claude API
+    from backend.analysis.ai_analyzer import _API_ENABLED
+    checks["claude_api"] = "configured" if _API_ENABLED else "not_configured"
+
+    # baostock
+    try:
+        import baostock
+        checks["baostock"] = "ok"
+    except Exception:
+        checks["baostock"] = "error"
+
+    return {
+        "status": "ok",
+        "version": "0.3.0",
+        "time": dt.datetime.now().isoformat(),
+        "checks": checks,
+    }
+
+
+if __name__ == "__main__":
+    uvicorn.run("backend.api.main:app", host=HOST, port=PORT, reload=True)

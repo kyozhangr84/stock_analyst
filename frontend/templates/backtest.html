@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>策略回测 — 股票分析系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'PingFang SC', sans-serif; background: #0a0e1a; color: #e2e8f0; }
+  .nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 32px; }
+  .nav-brand { font-size: 18px; font-weight: 700; color: #60a5fa; }
+  .nav a { color: #94a3b8; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; }
+  .nav a:hover, .nav a.active { background: #1f2937; color: #e2e8f0; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 24px; flex-wrap: wrap; }
+  h1 { font-size: 20px; }
+  .btn { padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; }
+  .btn-primary { background: #2563eb; color: white; } .btn-primary:hover { background: #1d4ed8; }
+  input, select { background: #1f2937; border: 1px solid #374151; color: #e2e8f0; padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 24px; }
+  .stat-card { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 14px; text-align: center; }
+  .stat-label { font-size: 11px; color: #6b7280; margin-bottom: 6px; }
+  .stat-value { font-size: 22px; font-weight: 800; }
+  .up { color: #f87171; } .down { color: #34d399; } .neutral { color: #94a3b8; } .warn { color: #f59e0b; }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+  .card-title { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 12px; color: #6b7280; font-size: 12px; border-bottom: 1px solid #1f2937; }
+  td { padding: 9px 12px; border-bottom: 1px solid #0f172a; }
+  tr:hover td { background: #1a2234; }
+  .empty { text-align: center; color: #6b7280; padding: 40px; }
+  .spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid #1f2937; border-top: 3px solid #2563eb; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .info-box { background: #1a2234; border-left: 3px solid #f59e0b; padding: 12px 16px; border-radius: 0 8px 8px 0; font-size: 13px; color: #94a3b8; margin-bottom: 20px; }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <span class="nav-brand">📈 交易分析系统</span>
+  <a href="/">首页</a>
+  <a href="/report">板块报告</a>
+  <a href="/recommend">买卖点推荐</a>
+  <a href="/positions">仓位管理</a>
+  <a href="/tracker">推荐追踪</a>
+  <a href="/backtest" class="active">策略回测</a>
+</nav>
+
+<div class="container">
+  <div class="toolbar">
+    <h1>🔬 缠论策略回测</h1>
+    <input id="symbol-input" placeholder="股票代码，如 000001" style="width:180px">
+    <input id="name-input" placeholder="名称（可选）" style="width:120px">
+    <select id="months-select">
+      <option value="3">近3个月</option>
+      <option value="6" selected>近6个月</option>
+      <option value="12">近1年</option>
+      <option value="24">近2年</option>
+    </select>
+    <button class="btn btn-primary" onclick="runBacktest()">开始回测</button>
+    <span id="bt-status" style="font-size:13px;color:#6b7280"></span>
+  </div>
+
+  <div class="info-box">
+    回测策略：背驰买点1（下跌笔力度小于前同向笔85%）→ 买入；触及目标价/止损/出现卖点/持有20日 → 卖出。
+    数据来源：baostock日线（已前复权）。结果仅供参考，不代表未来收益。
+  </div>
+
+  <div id="stats-area" style="display:none">
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">总交易次数</div><div class="stat-value neutral" id="bt-total">-</div></div>
+      <div class="stat-card"><div class="stat-label">胜率</div><div class="stat-value" id="bt-wr">-</div></div>
+      <div class="stat-card"><div class="stat-label">平均每笔盈亏</div><div class="stat-value" id="bt-avg">-</div></div>
+      <div class="stat-card"><div class="stat-label">累计收益</div><div class="stat-value" id="bt-total-ret">-</div></div>
+      <div class="stat-card"><div class="stat-label">最大回撤</div><div class="stat-value warn" id="bt-dd">-</div></div>
+      <div class="stat-card"><div class="stat-label">回测区间</div><div class="stat-value neutral" id="bt-period" style="font-size:12px;line-height:1.4">-</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">交易明细</div>
+    <div id="trades-area">
+      <div class="empty">输入股票代码，点击"开始回测"查看结果</div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function runBacktest() {
+  const symbol = document.getElementById('symbol-input').value.trim();
+  if (!symbol) { alert('请输入股票代码'); return; }
+  const name = document.getElementById('name-input').value.trim();
+  const months = document.getElementById('months-select').value;
+
+  document.getElementById('bt-status').innerHTML = '<span class="spinner"></span> 回测中...';
+  document.getElementById('stats-area').style.display = 'none';
+  document.getElementById('trades-area').innerHTML = '<div class="empty">加载中...</div>';
+
+  try {
+    const data = await fetch(`/api/backtest/${symbol}?name=${encodeURIComponent(name)}&months=${months}`).then(r => r.json());
+
+    document.getElementById('bt-status').textContent = '完成';
+    document.getElementById('stats-area').style.display = 'block';
+
+    const wr = data.win_rate;
+    document.getElementById('bt-total').textContent = data.total_trades;
+    const wrEl = document.getElementById('bt-wr');
+    wrEl.textContent = wr + '%';
+    wrEl.className = 'stat-value ' + (wr >= 60 ? 'up' : wr >= 40 ? 'warn' : 'down');
+    const avgEl = document.getElementById('bt-avg');
+    avgEl.textContent = (data.avg_pnl >= 0 ? '+' : '') + data.avg_pnl + '%';
+    avgEl.className = 'stat-value ' + (data.avg_pnl >= 0 ? 'up' : 'down');
+    const retEl = document.getElementById('bt-total-ret');
+    retEl.textContent = (data.total_return >= 0 ? '+' : '') + data.total_return + '%';
+    retEl.className = 'stat-value ' + (data.total_return >= 0 ? 'up' : 'down');
+    document.getElementById('bt-dd').textContent = '-' + data.max_drawdown + '%';
+    document.getElementById('bt-period').textContent = data.period;
+
+    const trades = data.trades || [];
+    if (!trades.length) {
+      document.getElementById('trades-area').innerHTML = '<div class="empty">回测区间内未出现缠论背驰买点，无交易记录</div>';
+      return;
+    }
+
+    const reasonClass = { '目标价': 'up', '止损': 'down', '卖点': 'neutral', '超时平仓': 'warn' };
+    document.getElementById('trades-area').innerHTML = `<table>
+      <thead><tr><th>买入日期</th><th>买入价</th><th>卖出日期</th><th>卖出价</th><th>持有天数</th><th>退出原因</th><th>盈亏</th></tr></thead>
+      <tbody>${trades.map(t => {
+        const pc = parseFloat(t.pnl_pct);
+        return `<tr>
+          <td>${t.entry_date}</td>
+          <td>¥${t.entry_price}</td>
+          <td>${t.exit_date}</td>
+          <td>¥${t.exit_price}</td>
+          <td>${t.hold_days}天</td>
+          <td><span class="${reasonClass[t.exit_reason]||'neutral'}">${t.exit_reason}</span></td>
+          <td><span class="${pc>=0?'up':'down'}">${pc>=0?'+':''}${pc}%</span></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`;
+  } catch(e) {
+    document.getElementById('bt-status').textContent = '回测失败: ' + e.message;
+    document.getElementById('trades-area').innerHTML = `<div class="empty" style="color:#f87171">${e.message}</div>`;
+  }
+}
+
+document.getElementById('symbol-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') runBacktest();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>买卖点推荐 — 股票分析系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'PingFang SC', sans-serif; background: #0a0e1a; color: #e2e8f0; }
+  .nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 32px; }
+  .nav-brand { font-size: 18px; font-weight: 700; color: #60a5fa; }
+  .nav a { color: #94a3b8; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; }
+  .nav a:hover, .nav a.active { background: #1f2937; color: #e2e8f0; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+  .toolbar { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+  h1 { font-size: 20px; }
+  .btn { padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: all .2s; }
+  .btn-primary { background: #2563eb; color: white; } .btn-primary:hover { background: #1d4ed8; }
+  .btn-secondary { background: #1f2937; color: #94a3b8; border: 1px solid #374151; }
+  .btn-secondary:hover { background: #374151; color: #e2e8f0; }
+  .status { font-size: 13px; color: #6b7280; }
+  .warning-box { background: #451a03; border: 1px solid #92400e; border-radius: 8px; padding: 12px 16px; font-size: 13px; color: #fcd34d; margin-bottom: 20px; }
+  .hot-sectors { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+  .sector-chip { background: #1f2937; border: 1px solid #374151; border-radius: 20px; padding: 4px 14px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .sector-chip .pct { font-weight: 700; }
+  .up { color: #f87171; } .down { color: #34d399; } .neutral { color: #94a3b8; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+  .stock-card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 18px; position: relative; }
+  .stock-card:hover { border-color: #374151; }
+  .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+  .stock-name { font-size: 16px; font-weight: 700; }
+  .stock-code { font-size: 12px; color: #6b7280; font-family: monospace; margin-top: 2px; }
+  .score-badge { font-size: 24px; font-weight: 900; color: #f59e0b; }
+  .signal-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tag { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .tag-buy { background: #991b1b; color: #fca5a5; }
+  .tag-sell { background: #14532d; color: #86efac; }
+  .tag-watch { background: #1e3a5f; color: #93c5fd; }
+  .tag-resonance { background: #44337a; color: #d8b4fe; }
+  .tag-sector { background: #1f2937; color: #94a3b8; font-size: 11px; }
+  .reason-box { background: #0f172a; border-left: 3px solid #2563eb; padding: 10px 12px; border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.6; color: #94a3b8; margin-bottom: 12px; }
+  .price-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .price-item { background: #0f172a; border-radius: 6px; padding: 8px 10px; text-align: center; }
+  .price-label { font-size: 11px; color: #6b7280; margin-bottom: 3px; }
+  .price-value { font-size: 15px; font-weight: 700; }
+  .timeframe-row { display: flex; gap: 12px; font-size: 12px; }
+  .tf-item { flex: 1; background: #0f172a; border-radius: 6px; padding: 8px; }
+  .tf-label { color: #6b7280; margin-bottom: 4px; }
+  .btn-detail { width: 100%; margin-top: 12px; padding: 8px; border-radius: 6px; background: #1f2937; border: none; color: #94a3b8; cursor: pointer; font-size: 13px; }
+  .btn-detail:hover { background: #374151; color: #e2e8f0; }
+  .empty-state { text-align: center; color: #6b7280; padding: 60px 20px; }
+  .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+  .scan-progress { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 32px; text-align: center; margin-bottom: 20px; }
+  .scan-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+  .scan-desc { font-size: 13px; color: #6b7280; }
+  .spinner { display: inline-block; width: 32px; height: 32px; border: 3px solid #1f2937; border-top: 3px solid #2563eb; border-radius: 50%; animation: spin .8s linear infinite; margin-bottom: 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 单股详情弹窗 */
+  .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.7); z-index: 100; }
+  .modal { background: #111827; border: 1px solid #1f2937; border-radius: 16px; max-width: 700px; margin: 40px auto; padding: 28px; max-height: 80vh; overflow-y: auto; position: relative; }
+  .modal-close { position: absolute; top: 16px; right: 16px; background: #1f2937; border: none; color: #94a3b8; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 18px; }
+  .modal-title { font-size: 20px; font-weight: 700; margin-bottom: 16px; }
+  .detail-section { margin-bottom: 16px; }
+  .detail-label { font-size: 12px; color: #6b7280; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .5px; }
+  .detail-content { font-size: 14px; line-height: 1.7; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <span class="nav-brand">📈 交易分析系统</span>
+  <a href="/">首页</a>
+  <a href="/report">板块报告</a>
+  <a href="/recommend" class="active">买卖点推荐</a>
+  <a href="/positions">仓位管理</a>
+  <a href="/tracker">推荐追踪</a>
+  <a href="/backtest">策略回测</a>
+</nav>
+
+<div class="container">
+  <div class="toolbar">
+    <h1>🎯 买卖点推荐</h1>
+    <button class="btn btn-primary" id="btn-scan" onclick="startScan()">扫描热点板块龙头</button>
+    <button class="btn btn-secondary" onclick="loadHotSectors()">快速板块快览</button>
+    <span class="status" id="scan-status"></span>
+  </div>
+
+  <div class="warning-box">
+    ⚠ 扫描需60-120秒（逐股拉取数据）。扫描期间请勿重复点击。推荐结果仅供参考，买卖决策请人工复核缠论依据后执行。
+  </div>
+
+  <!-- 热点板块 -->
+  <div id="hot-sectors-bar" class="hot-sectors"></div>
+
+  <!-- 扫描进度 -->
+  <div id="scan-progress" class="scan-progress" style="display:none">
+    <div class="spinner"></div>
+    <div class="scan-title">正在扫描...</div>
+    <div class="scan-desc" id="scan-progress-desc">获取热点板块龙头股，进行双周期缠论分析</div>
+  </div>
+
+  <!-- 推荐结果 -->
+  <div id="result-meta" style="font-size:13px;color:#6b7280;margin-bottom:16px"></div>
+  <div id="cards-container" class="cards"></div>
+
+  <!-- 空状态 -->
+  <div id="empty-state" class="empty-state">
+    <div class="icon">📊</div>
+    <div>点击"扫描热点板块龙头"获取推荐</div>
+    <div style="margin-top:8px;font-size:13px;color:#4b5563">系统会扫描涨幅前3板块的龙头股，筛选双周期缠论买点</div>
+  </div>
+</div>
+
+<!-- 单股详情弹窗 -->
+<div id="modal-overlay" class="modal-overlay" onclick="closeModal(event)">
+  <div class="modal">
+    <button class="modal-close" onclick="document.getElementById('modal-overlay').style.display='none'">✕</button>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<script>
+let lastScanData = null;
+
+async function loadHotSectors() {
+  document.getElementById('scan-status').textContent = '获取中...';
+  try {
+    const data = await fetch('/api/hot-sectors').then(r => r.json());
+    renderHotSectors(data.top_sectors || []);
+    document.getElementById('scan-status').textContent = `已更新 ${data.date}`;
+  } catch(e) {
+    document.getElementById('scan-status').textContent = '获取失败: ' + e.message;
+  }
+}
+
+function renderHotSectors(sectors) {
+  const bar = document.getElementById('hot-sectors-bar');
+  bar.innerHTML = sectors.map(s => {
+    const pct = parseFloat(s.pct_chg || 0);
+    const cls = pct >= 0 ? 'up' : 'down';
+    const leaders = (s.leaders || []).slice(0, 2).map(l => l.name).join('、');
+    return `<div class="sector-chip">
+      <span>${s.name}</span>
+      <span class="pct ${cls}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span>
+      ${leaders ? `<span style="color:#4b5563;font-size:11px">| ${leaders}</span>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function startScan() {
+  document.getElementById('btn-scan').disabled = true;
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('cards-container').innerHTML = '';
+  document.getElementById('scan-progress').style.display = 'block';
+  document.getElementById('result-meta').textContent = '';
+  document.getElementById('scan-status').textContent = '扫描中（约60-120秒）...';
+
+  // 进度提示轮换
+  const hints = [
+    '获取热点板块龙头股...',
+    '拉取日线K线数据...',
+    '拉取周线K线数据...',
+    '缠论分析：识别笔和中枢...',
+    '双周期共振判断...',
+    '生成推荐结果...',
+  ];
+  let hi = 0;
+  const timer = setInterval(() => {
+    document.getElementById('scan-progress-desc').textContent = hints[hi % hints.length];
+    hi++;
+  }, 12000);
+
+  try {
+    const data = await fetch('/api/recommend?top_sectors=3').then(r => r.json());
+    lastScanData = data;
+    clearInterval(timer);
+    document.getElementById('scan-progress').style.display = 'none';
+    renderResults(data);
+  } catch(e) {
+    clearInterval(timer);
+    document.getElementById('scan-progress').style.display = 'none';
+    document.getElementById('scan-status').textContent = '扫描失败: ' + e.message;
+    document.getElementById('empty-state').style.display = 'block';
+  }
+  document.getElementById('btn-scan').disabled = false;
+}
+
+function renderResults(data) {
+  const recs = data.recommendations || [];
+  const meta = `扫描时间: ${data.scan_time} | 分析${data.scanned_count || 0}只 | 有信号${data.signal_count || 0}只 | 展示Top${recs.length}`;
+  document.getElementById('result-meta').textContent = meta;
+  document.getElementById('scan-status').textContent = `完成`;
+
+  if (!recs.length) {
+    document.getElementById('empty-state').style.display = 'block';
+    document.getElementById('empty-state').querySelector('div:last-child').textContent = '当前热点板块龙头无明确缠论买点，建议观察';
+    return;
+  }
+
+  document.getElementById('hot-sectors-bar').innerHTML = '';
+  renderHotSectors(data.hot_sectors || []);
+
+  const tagClass = sig => {
+    if (sig.includes('买')) return 'tag-buy';
+    if (sig.includes('卖')) return 'tag-sell';
+    return 'tag-watch';
+  };
+
+  document.getElementById('cards-container').innerHTML = recs.map((r, idx) => {
+    const entry = r.entry_price ? `<div class="price-item"><div class="price-label">买入区间</div><div class="price-value up">¥${r.entry_price}</div></div>` : '<div class="price-item"><div class="price-label">买入区间</div><div class="price-value neutral">-</div></div>';
+    const stop = r.stop_loss ? `<div class="price-item"><div class="price-label">止损价</div><div class="price-value down">¥${r.stop_loss}</div></div>` : '<div class="price-item"><div class="price-label">止损价</div><div class="price-value neutral">-</div></div>';
+    const target = r.target_price ? `<div class="price-item"><div class="price-label">目标价</div><div class="price-value up">¥${r.target_price}</div></div>` : '<div class="price-item"><div class="price-label">目标价</div><div class="price-value neutral">-</div></div>';
+
+    return `<div class="stock-card">
+      <div class="card-header">
+        <div>
+          <div class="stock-name">${r.name}</div>
+          <div class="stock-code">${r.symbol}</div>
+        </div>
+        <div class="score-badge">${r.score}</div>
+      </div>
+      <div class="signal-row">
+        <span class="tag ${tagClass(r.combined_signal)}">${r.combined_signal}</span>
+        <span class="tag tag-resonance">${r.resonance}</span>
+        <span class="tag tag-sector">${r.sector}</span>
+      </div>
+      <div class="reason-box">${r.combined_reason}</div>
+      <div class="price-row">${entry}${stop}${target}</div>
+      <div class="timeframe-row">
+        <div class="tf-item">
+          <div class="tf-label">日线</div>
+          <div>${r.daily_signal} · <span class="${r.daily_direction==='多'?'up':'down'}">${r.daily_direction}向</span></div>
+          <div style="color:#6b7280;font-size:11px">当前价 ¥${r.current_price}</div>
+        </div>
+        <div class="tf-item">
+          <div class="tf-label">周线</div>
+          <div>${r.weekly_signal} · <span class="${r.weekly_direction==='多'?'up':'down'}">${r.weekly_direction}向</span></div>
+        </div>
+      </div>
+      <button class="btn-detail" onclick="showDetail('${r.symbol}','${r.name}')">完整分析 →</button>
+    </div>`;
+  }).join('');
+}
+
+async function showDetail(symbol, name) {
+  const modal = document.getElementById('modal-overlay');
+  const content = document.getElementById('modal-content');
+  modal.style.display = 'block';
+  content.innerHTML = `<div class="modal-title">${name} (${symbol})</div><div style="color:#6b7280">加载中...</div>`;
+
+  try {
+    const data = await fetch(`/api/stock-analysis-full/${symbol}?name=${encodeURIComponent(name)}`).then(r => r.json());
+    const mf = data.multi_timeframe;
+    const d = data.decision;
+    const n = data.news;
+
+    content.innerHTML = `
+      <div class="modal-title">${name} <span style="font-size:14px;color:#6b7280;font-weight:normal">${symbol}</span></div>
+
+      <div class="detail-section">
+        <div class="detail-label">综合信号 · 评分 ${mf.score}/10</div>
+        <div class="signal-row">
+          <span class="tag ${mf.combined_signal.includes('买')?'tag-buy':mf.combined_signal.includes('卖')?'tag-sell':'tag-watch'}">${mf.combined_signal}</span>
+          <span class="tag tag-resonance">${mf.resonance}</span>
+        </div>
+      </div>
+
+      <div class="detail-section">
+        <div class="detail-label">缠论依据</div>
+        <div class="reason-box">${mf.combined_reason}</div>
+      </div>
+
+      <div class="detail-section">
+        <div class="detail-label">日线详情</div>
+        <div class="detail-content">信号: ${mf.daily.signal_type} | 方向: ${mf.daily.direction} | 当前价: ¥${mf.daily.price}<br>
+        ${mf.daily.reason}</div>
+      </div>
+
+      <div class="detail-section">
+        <div class="detail-label">周线详情</div>
+        <div class="detail-content">信号: ${mf.weekly.signal_type} | 方向: ${mf.weekly.direction}<br>
+        ${mf.weekly.reason}</div>
+      </div>
+
+      <div class="detail-section">
+        <div class="detail-label">消息面</div>
+        <div class="detail-content">情绪: ${n.sentiment} | ${n.impact}</div>
+      </div>
+
+      <div class="detail-section">
+        <div class="detail-label">操作建议</div>
+        <div style="font-size:20px;font-weight:700;margin-bottom:8px">${d.action}</div>
+        <div class="detail-content">${d.reasoning}</div>
+        ${d.entry_price ? `<div class="price-row" style="margin-top:12px">
+          <div class="price-item"><div class="price-label">买入价</div><div class="price-value up">¥${d.entry_price}</div></div>
+          <div class="price-item"><div class="price-label">止损</div><div class="price-value down">¥${d.stop_loss||'-'}</div></div>
+          <div class="price-item"><div class="price-label">目标</div><div class="price-value up">¥${d.target_price||'-'}</div></div>
+        </div>` : ''}
+      </div>
+
+      <div class="detail-section">
+        <div class="detail-label">仓位检查</div>
+        <div class="detail-content" style="color:${data.position_check.can_buy?'#34d399':'#f87171'}">
+          ${data.position_check.reason}
+        </div>
+      </div>`;
+  } catch(e) {
+    content.innerHTML += `<div style="color:#f87171">加载失败: ${e.message}</div>`;
+  }
+}
+
+function closeModal(e) {
+  if (e.target === document.getElementById('modal-overlay')) {
+    document.getElementById('modal-overlay').style.display = 'none';
+  }
+}
+
+// 自动加载热点板块
+loadHotSectors();
+</script>
+</body>
+</html>

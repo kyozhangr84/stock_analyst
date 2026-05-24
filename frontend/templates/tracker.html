@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>推荐追踪 — 股票分析系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'PingFang SC', sans-serif; background: #0a0e1a; color: #e2e8f0; }
+  .nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 32px; }
+  .nav-brand { font-size: 18px; font-weight: 700; color: #60a5fa; }
+  .nav a { color: #94a3b8; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; }
+  .nav a:hover, .nav a.active { background: #1f2937; color: #e2e8f0; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+  .stat-card { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 16px; text-align: center; }
+  .stat-label { font-size: 12px; color: #6b7280; margin-bottom: 8px; }
+  .stat-value { font-size: 28px; font-weight: 800; }
+  .up { color: #f87171; } .down { color: #34d399; } .neutral { color: #94a3b8; } .warn { color: #f59e0b; }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+  .card-title { font-size: 15px; font-weight: 600; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 12px; color: #6b7280; font-size: 12px; border-bottom: 1px solid #1f2937; }
+  td { padding: 9px 12px; border-bottom: 1px solid #0f172a; }
+  tr:hover td { background: #1a2234; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .badge-success { background: #14532d; color: #86efac; }
+  .badge-loss { background: #7f1d1d; color: #fca5a5; }
+  .badge-hold { background: #1e3a5f; color: #93c5fd; }
+  .badge-pending { background: #292524; color: #a8a29e; }
+  .btn { padding: 6px 14px; border-radius: 6px; border: none; cursor: pointer; font-size: 13px; }
+  .btn-sm { background: #1f2937; color: #94a3b8; } .btn-sm:hover { background: #374151; }
+  input, select { background: #1f2937; border: 1px solid #374151; color: #e2e8f0; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+  .form-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <span class="nav-brand">📈 交易分析系统</span>
+  <a href="/">首页</a>
+  <a href="/report">板块报告</a>
+  <a href="/recommend">买卖点推荐</a>
+  <a href="/positions">仓位管理</a>
+  <a href="/tracker" class="active">推荐追踪</a>
+</nav>
+
+<div class="container">
+  <h1 style="font-size:20px;margin-bottom:20px">📊 推荐历史追踪</h1>
+
+  <!-- 统计卡片 -->
+  <div class="stats-grid" id="stats-grid">
+    <div class="stat-card"><div class="stat-label">总推荐数</div><div class="stat-value neutral" id="stat-total">-</div></div>
+    <div class="stat-card"><div class="stat-label">已结算</div><div class="stat-value neutral" id="stat-finished">-</div></div>
+    <div class="stat-card"><div class="stat-label">胜率</div><div class="stat-value" id="stat-win-rate">-</div></div>
+    <div class="stat-card"><div class="stat-label">平均盈亏</div><div class="stat-value" id="stat-avg-pnl">-</div></div>
+  </div>
+
+  <!-- 待跟踪 -->
+  <div class="card">
+    <div class="card-title">
+      <span>⏳ 待跟踪推荐</span>
+      <button class="btn btn-sm" onclick="loadPending()">刷新</button>
+    </div>
+    <table>
+      <thead><tr><th>日期</th><th>代码</th><th>名称</th><th>信号</th><th>评分</th><th>买入价</th><th>止损</th><th>目标</th><th>推荐时价格</th><th>操作</th></tr></thead>
+      <tbody id="pending-body"></tbody>
+    </table>
+  </div>
+
+  <!-- 历史记录 -->
+  <div class="card">
+    <div class="card-title">
+      <span>📋 推荐历史</span>
+    </div>
+    <table>
+      <thead><tr><th>日期</th><th>代码</th><th>名称</th><th>信号</th><th>评分</th><th>买入价</th><th>止损</th><th>出场价</th><th>盈亏</th><th>结果</th></tr></thead>
+      <tbody id="history-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 更新结果弹窗 -->
+<div id="update-modal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:100">
+  <div style="background:#111827;border:1px solid #1f2937;border-radius:12px;max-width:400px;margin:100px auto;padding:24px">
+    <h2 style="font-size:16px;margin-bottom:16px">更新推荐结果</h2>
+    <input type="hidden" id="update-symbol">
+    <input type="hidden" id="update-date">
+    <div style="margin-bottom:12px">
+      <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px">出场价格</label>
+      <input id="update-exit-price" type="number" step="0.01" placeholder="出场价" style="width:100%">
+    </div>
+    <div style="margin-bottom:16px">
+      <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px">结果</label>
+      <select id="update-result" style="width:100%">
+        <option value="成功">成功（达到目标）</option>
+        <option value="止损">止损（触发止损）</option>
+        <option value="未触发">未触发（信号消失）</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" style="flex:1;background:#2563eb;color:white" onclick="submitUpdate()">确认</button>
+      <button class="btn btn-sm" style="flex:1" onclick="document.getElementById('update-modal').style.display='none'">取消</button>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadStats() {
+  const data = await fetch('/api/tracker/stats').then(r => r.json());
+  document.getElementById('stat-total').textContent = data.total || 0;
+  document.getElementById('stat-finished').textContent = data.finished || 0;
+
+  const wr = data.win_rate;
+  const wrEl = document.getElementById('stat-win-rate');
+  wrEl.textContent = wr != null ? wr + '%' : '-';
+  wrEl.className = 'stat-value ' + (wr >= 60 ? 'up' : wr >= 40 ? 'warn' : wr != null ? 'down' : 'neutral');
+
+  const pnl = data.avg_pnl;
+  const pnlEl = document.getElementById('stat-avg-pnl');
+  pnlEl.textContent = pnl != null ? (pnl >= 0 ? '+' : '') + pnl + '%' : '-';
+  pnlEl.className = 'stat-value ' + (pnl >= 0 ? 'up' : pnl != null ? 'down' : 'neutral');
+
+  // 历史
+  const recent = data.recent || [];
+  const resultMap = { '成功': 'badge-success', '止损': 'badge-loss', '持有中': 'badge-hold', '未触发': 'badge-pending' };
+  document.getElementById('history-body').innerHTML = recent.map(r => {
+    const pnlStr = r.pnl_pct != null ? `<span class="${r.pnl_pct >= 0 ? 'up' : 'down'}">${r.pnl_pct >= 0 ? '+' : ''}${r.pnl_pct}%</span>` : '-';
+    const res = r.result || '追踪中';
+    return `<tr>
+      <td>${r.date}</td>
+      <td style="font-family:monospace">${r.symbol}</td>
+      <td>${r.name}</td>
+      <td style="font-size:12px">${r.signal}</td>
+      <td>${r.score}</td>
+      <td>${r.entry_price ? '¥'+r.entry_price : '-'}</td>
+      <td class="down">${r.stop_loss ? '¥'+r.stop_loss : '-'}</td>
+      <td>${r.exit_price ? '¥'+r.exit_price : '-'}</td>
+      <td>${pnlStr}</td>
+      <td><span class="badge ${resultMap[r.result] || 'badge-pending'}">${res}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+async function loadPending() {
+  const data = await fetch('/api/tracker/pending').then(r => r.json());
+  const pending = data.pending || [];
+  document.getElementById('pending-body').innerHTML = pending.length
+    ? pending.map(r => `<tr>
+        <td>${r.date}</td>
+        <td style="font-family:monospace">${r.symbol}</td>
+        <td>${r.name}</td>
+        <td style="font-size:12px">${r.signal}</td>
+        <td>${r.score}</td>
+        <td class="up">${r.entry_price ? '¥'+r.entry_price : '-'}</td>
+        <td class="down">${r.stop_loss ? '¥'+r.stop_loss : '-'}</td>
+        <td class="up">${r.target_price ? '¥'+r.target_price : '-'}</td>
+        <td>¥${r.current_price_at_rec || '-'}</td>
+        <td><button class="btn btn-sm" onclick="openUpdate('${r.symbol}','${r.date}')">更新结果</button></td>
+      </tr>`).join('')
+    : '<tr><td colspan="10" style="text-align:center;color:#6b7280;padding:24px">暂无待追踪记录</td></tr>';
+}
+
+function openUpdate(symbol, date) {
+  document.getElementById('update-symbol').value = symbol;
+  document.getElementById('update-date').value = date;
+  document.getElementById('update-exit-price').value = '';
+  document.getElementById('update-modal').style.display = 'block';
+}
+
+async function submitUpdate() {
+  const symbol = document.getElementById('update-symbol').value;
+  const date = document.getElementById('update-date').value;
+  const price = document.getElementById('update-exit-price').value;
+  const result = document.getElementById('update-result').value;
+  if (!price) { alert('请输入出场价格'); return; }
+  await fetch(`/api/tracker/update?symbol=${symbol}&date=${date}&exit_price=${price}&result=${encodeURIComponent(result)}`, {method:'POST'});
+  document.getElementById('update-modal').style.display = 'none';
+  loadStats();
+  loadPending();
+}
+
+loadStats();
+loadPending();
+</script>
+</body>
+</html>

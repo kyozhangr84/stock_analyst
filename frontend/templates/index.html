@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>股票交易分析系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; background: #0a0e1a; color: #e2e8f0; }
+  .nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 32px; }
+  .nav-brand { font-size: 18px; font-weight: 700; color: #60a5fa; }
+  .nav a { color: #94a3b8; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; transition: all .2s; }
+  .nav a:hover, .nav a.active { background: #1f2937; color: #e2e8f0; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 24px; }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 20px; }
+  .card-title { font-size: 13px; color: #6b7280; margin-bottom: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  .card-value { font-size: 28px; font-weight: 700; }
+  .up { color: #f87171; } .down { color: #34d399; } .neutral { color: #94a3b8; }
+  .section { margin-bottom: 28px; }
+  .section-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .badge-strong { background: #991b1b; color: #fca5a5; }
+  .badge-mid { background: #92400e; color: #fcd34d; }
+  .badge-weak { background: #1e3a5f; color: #93c5fd; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; padding: 10px 12px; color: #6b7280; font-weight: 500; border-bottom: 1px solid #1f2937; }
+  td { padding: 10px 12px; border-bottom: 1px solid #111827; }
+  tr:hover td { background: #1a2234; }
+  .btn { padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: all .2s; }
+  .btn-primary { background: #2563eb; color: white; }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+  #loading { display: none; position: fixed; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, #2563eb, #60a5fa); animation: loading 1s infinite; }
+  @keyframes loading { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+  .summary-box { background: #1a2234; border-left: 3px solid #2563eb; padding: 12px 16px; border-radius: 0 8px 8px 0; font-size: 14px; line-height: 1.6; color: #cbd5e1; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<div id="loading"></div>
+<nav class="nav">
+  <span class="nav-brand">📈 交易分析系统</span>
+  <a href="/" class="active">首页</a>
+  <a href="/report">板块报告</a>
+  <a href="/recommend">买卖点推荐</a>
+  <a href="/positions">仓位管理</a>
+  <a href="/tracker">推荐追踪</a>
+  <a href="/backtest">策略回测</a>
+</nav>
+
+<div class="container">
+  <!-- 仓位概览 -->
+  <div class="grid" id="portfolio-overview">
+    <div class="card">
+      <div class="card-title">总仓位</div>
+      <div class="card-value neutral" id="position-ratio">加载中...</div>
+    </div>
+    <div class="card">
+      <div class="card-title">持股数量</div>
+      <div class="card-value neutral" id="stock-count">-</div>
+      <div style="font-size:12px;color:#6b7280;margin-top:6px">上限 4 只</div>
+    </div>
+    <div class="card">
+      <div class="card-title">可用资金</div>
+      <div class="card-value neutral" id="cash">-</div>
+    </div>
+    <div class="card">
+      <div class="card-title">持仓市值</div>
+      <div class="card-value neutral" id="total-cost">-</div>
+    </div>
+  </div>
+
+  <!-- 涨停板分析 -->
+  <div class="section">
+    <div class="section-title">
+      🔥 今日涨停板 — 次日趋势预判
+      <button class="btn btn-primary btn-sm" onclick="loadLimitUp()">刷新</button>
+    </div>
+    <div id="limit-up-summary" class="summary-box" style="display:none"></div>
+    <div id="limit-up-container">
+      <table>
+        <thead><tr>
+          <th>代码</th><th>名称</th><th>封板时间</th><th>打开次数</th>
+          <th>封板强度</th><th>消息面</th><th>缠论</th>
+          <th>评级</th><th>建议</th><th>买入区间</th><th>止损</th><th>目标</th>
+        </tr></thead>
+        <tbody id="limit-up-body"><tr><td colspan="12" style="text-align:center;color:#6b7280;padding:32px">点击"刷新"加载涨停板数据</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+async function fetchJSON(url) {
+  document.getElementById('loading').style.display = 'block';
+  try {
+    const r = await fetch(url);
+    return await r.json();
+  } finally {
+    document.getElementById('loading').style.display = 'none';
+  }
+}
+
+async function loadPortfolio() {
+  const data = await fetchJSON('/api/portfolio');
+  const ratio = (data.position_ratio * 100).toFixed(1);
+  const ratioEl = document.getElementById('position-ratio');
+  ratioEl.textContent = ratio + '%';
+  ratioEl.className = 'card-value ' + (ratio >= 50 ? 'up' : ratio >= 30 ? 'neutral' : 'down');
+  document.getElementById('stock-count').textContent = data.stock_count;
+  document.getElementById('cash').textContent = '¥' + (data.cash/10000).toFixed(1) + '万';
+  document.getElementById('total-cost').textContent = '¥' + (data.total_cost/10000).toFixed(1) + '万';
+}
+
+async function loadLimitUp() {
+  const data = await fetchJSON('/api/limit-up');
+  const stocks = data.stocks || [];
+  const tbody = document.getElementById('limit-up-body');
+
+  if (!stocks.length) {
+    tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;color:#6b7280;padding:32px">暂无涨停数据</td></tr>';
+    return;
+  }
+
+  const ratingClass = { '强': 'badge-strong', '中': 'badge-mid', '弱': 'badge-weak' };
+  const sentimentClass = { '利好': 'up', '利空': 'down', '中性': 'neutral' };
+
+  tbody.innerHTML = stocks.map(s => {
+    if (s.error) return `<tr><td colspan="12" style="color:#f87171">${s.error}</td></tr>`;
+    const entry = s.entry_price ? `¥${s.entry_price}` : '-';
+    const sl = s.stop_loss ? `<span class="down">¥${s.stop_loss}</span>` : '-';
+    const target = s.target_price ? `<span class="up">¥${s.target_price}</span>` : '-';
+    return `<tr>
+      <td style="font-family:monospace">${s.symbol}</td>
+      <td><strong>${s.name}</strong></td>
+      <td>${s.limit_time || '-'}</td>
+      <td>${s.seal_count || 0}次</td>
+      <td><span class="badge ${ratingClass[s.seal_strength] || 'badge-weak'}">${s.seal_strength}</span></td>
+      <td><span class="${sentimentClass[s.news_sentiment] || 'neutral'}">${s.news_sentiment}</span></td>
+      <td style="font-size:12px;color:#94a3b8">${s.chan_signal}</td>
+      <td><span class="badge ${ratingClass[s.rating] || 'badge-weak'}">${s.rating}</span></td>
+      <td><strong>${s.action}</strong></td>
+      <td>${entry}</td>
+      <td>${sl}</td>
+      <td>${target}</td>
+    </tr>`;
+  }).join('');
+
+  // 强评级数量摘要
+  const strong = stocks.filter(s => s.rating === '强').length;
+  const mid = stocks.filter(s => s.rating === '中').length;
+  const summaryEl = document.getElementById('limit-up-summary');
+  summaryEl.style.display = 'block';
+  summaryEl.textContent = `共${stocks.length}只涨停股：强评级${strong}只，中评级${mid}只。强评级为次日重点关注对象。`;
+}
+
+loadPortfolio();
+</script>
+</body>
+</html>
