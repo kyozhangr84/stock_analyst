@@ -87,5 +87,146 @@ function fmtWan(v) {
 
 /** 跳转详情页 */
 function goDetail(symbol, name = '') {
-  window.location = `/stock/${symbol}?name=${encodeURIComponent(name)}`;
+  navTo(`/stock/${symbol}?name=${encodeURIComponent(name)}`);
+}
+
+// ─── 统一导航栏 ──────────────────────────────────────────────
+
+const NAV_LINKS = [
+  { path: '/',          label: '今日',     icon: '🏠' },
+  { path: '/watchlist', label: '⭐ 关注',  icon: '' },
+  { path: '/recommend', label: '推荐',     icon: '🎯' },
+  { path: '/report',    label: '板块',     icon: '📊' },
+  { path: '/positions', label: '仓位',     icon: '💼' },
+  { path: '/tracker',   label: '追踪',     icon: '📈' },
+  { path: '/backtest',  label: '回测',     icon: '🔬' },
+  { path: '/guide',     label: '手册',     icon: '📖', dim: true },
+];
+
+/**
+ * 立即加载反馈 — 点击nav链接时调用，用户感觉"立即响应"。
+ * 实际是原生链接跳转，但通过视觉反馈消除"无响应"感。
+ */
+function navTo(url) {
+  // 顶部蓝色进度条
+  const bar = document.getElementById('_nav_loading_bar');
+  if (bar) bar.style.width = '70%';
+  window.location.href = url;
+}
+
+/**
+ * 初始化/修复导航栏。
+ * 在每个页面 <script> 最顶部调用，或 DOMContentLoaded 后调用。
+ * 作用：
+ *  1. 强制 sticky + z-index（修复位移问题）
+ *  2. 统一 nav 内容（所有页面完全一致）
+ *  3. 自动高亮当前页
+ *  4. 点击立即显示加载条
+ */
+function initNav() {
+  // 注入全局样式（只注入一次）
+  if (!document.getElementById('_nav_styles')) {
+    const style = document.createElement('style');
+    style.id = '_nav_styles';
+    style.textContent = `
+      /* 全局loading条 */
+      #_nav_loading_bar {
+        position: fixed; top: 0; left: 0; height: 3px; width: 0%;
+        background: linear-gradient(90deg, #2563eb, #60a5fa);
+        z-index: 9999; transition: width .3s ease;
+        pointer-events: none;
+      }
+      /* Nav固顶 */
+      nav.nav, .nav {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 500 !important;
+        background: #111827 !important;
+        border-bottom: 1px solid #1f2937 !important;
+      }
+      /* 点击态 */
+      .nav a:active { background: #2563eb !important; color: white !important; }
+      /* 当前页高亮 */
+      .nav a._active {
+        background: #1e3a5f !important;
+        color: #93c5fd !important;
+        font-weight: 600;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  // 注入全局 loading bar（如果不存在）
+  if (!document.getElementById('_nav_loading_bar')) {
+    const bar = document.createElement('div');
+    bar.id = '_nav_loading_bar';
+    document.body.prepend(bar);
+  }
+
+  // 找到 nav 元素并重建内容
+  const nav = document.querySelector('nav.nav, nav[class*="nav"]');
+  if (!nav) return;
+
+  const currentPath = window.location.pathname;
+
+  // 生成一致的 nav HTML
+  const linksHtml = NAV_LINKS.map(l => {
+    const isActive = (l.path === '/' ? currentPath === '/' : currentPath.startsWith(l.path));
+    const activeClass = isActive ? ' _active' : '';
+    const dimStyle = l.dim ? 'opacity:.6' : '';
+    return `<a href="${l.path}" class="nav-link${activeClass}" style="${dimStyle}" data-path="${l.path}">${l.label}</a>`;
+  }).join('\n  ');
+
+  nav.innerHTML = `
+  <span class="nav-brand" style="font-size:16px;font-weight:700;color:#60a5fa;margin-right:8px;flex-shrink:0;cursor:pointer" onclick="navTo('/')">📈 交易助手</span>
+  ${linksHtml}
+  `;
+
+  // 统一样式
+  Object.assign(nav.style, {
+    padding: '0 20px',
+    height: '52px',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '2px',
+    flexWrap: 'nowrap',
+    overflow: 'hidden',
+  });
+
+  // 给所有 nav 链接加点击即时反馈
+  nav.querySelectorAll('a.nav-link').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      const dest = a.getAttribute('href');
+      if (dest === currentPath) return; // 当前页不重载
+
+      // 立即视觉反馈：当前active项标蓝，loading条出现
+      nav.querySelectorAll('a._active').forEach(el => el.classList.remove('_active'));
+      a.classList.add('_active');
+      a.style.background = '#2563eb';
+      a.style.color = 'white';
+
+      const bar = document.getElementById('_nav_loading_bar');
+      if (bar) { bar.style.width = '60%'; }
+
+      // 稍后真正导航（让视觉反馈先渲染）
+      setTimeout(() => { window.location.href = dest; }, 50);
+    });
+  });
+
+  // 页面加载完成后收起 loading bar
+  window.addEventListener('load', () => {
+    const bar = document.getElementById('_nav_loading_bar');
+    if (bar) {
+      bar.style.width = '100%';
+      setTimeout(() => { bar.style.width = '0%'; }, 300);
+    }
+  });
+}
+
+// 页面就绪后自动初始化
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initNav);
+} else {
+  initNav();
 }
