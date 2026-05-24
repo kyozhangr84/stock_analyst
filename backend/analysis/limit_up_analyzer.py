@@ -73,6 +73,15 @@ def _analyze_single_limit_up(symbol: str, name: str, limit_time: str, seal_count
     # 生成交易决策
     decision = generate_trade_decision(chan_signal, news_analysis, position_check)
 
+    # 涨停股次日操作性修正：若买点已过或非可操作，调整决策
+    entry = decision.get("entry_price")
+    current = chan_signal.price
+    actionable = chan_signal.actionable
+    actionable_note = chan_signal.actionable_note
+    if entry and current and entry < current * 0.9:
+        actionable = False
+        actionable_note = f"建议买入价¥{entry}距现价¥{current}偏离过大，等回调"
+
     return {
         "symbol": symbol,
         "name": name,
@@ -87,13 +96,15 @@ def _analyze_single_limit_up(symbol: str, name: str, limit_time: str, seal_count
         "news_key_points": news_analysis.get("key_points", []),
         "rating": rating,
         "action": decision.get("action", "观察"),
-        "entry_price": decision.get("entry_price"),
+        "entry_price": entry if actionable else None,
         "stop_loss": decision.get("stop_loss"),
         "target_price": decision.get("target_price"),
         "hold_period": decision.get("hold_period", "1-3天"),
         "reasoning": decision.get("reasoning", ""),
         "risks": decision.get("risks", ""),
-        "current_price": chan_signal.price,
+        "current_price": current,
+        "actionable": actionable,
+        "actionable_note": actionable_note,
     }
 
 

@@ -200,23 +200,37 @@ function renderResults(data) {
   renderHotSectors(data.hot_sectors || []);
 
   const tagClass = sig => {
+    if (sig.includes('已过')) return 'tag-watch';  // 已过信号不用红色
     if (sig.includes('买')) return 'tag-buy';
     if (sig.includes('卖')) return 'tag-sell';
     return 'tag-watch';
   };
 
   document.getElementById('cards-container').innerHTML = recs.map((r, idx) => {
-    const entry = r.entry_price ? `<div class="price-item"><div class="price-label">买入区间</div><div class="price-value up">¥${r.entry_price}</div></div>` : '<div class="price-item"><div class="price-label">买入区间</div><div class="price-value neutral">-</div></div>';
+    // 可操作性警告框
+    const actionableBar = r.actionable === false
+      ? `<div style="background:#292524;border:1px solid #92400e;border-radius:6px;padding:8px 10px;font-size:12px;color:#fcd34d;margin-bottom:10px">
+           ⚠ 信号不可操作：${r.actionable_note}
+         </div>`
+      : (r.actionable_note
+          ? `<div style="background:#0f2018;border:1px solid #14532d;border-radius:6px;padding:6px 10px;font-size:12px;color:#86efac;margin-bottom:10px">
+               ✓ ${r.actionable_note}
+             </div>`
+          : '');
+
+    const entry = (r.entry_price && r.actionable !== false)
+      ? `<div class="price-item"><div class="price-label">买入价</div><div class="price-value up">¥${r.entry_price}</div></div>`
+      : `<div class="price-item"><div class="price-label">买入价</div><div class="price-value neutral" style="font-size:12px">等回调</div></div>`;
     const stop = r.stop_loss ? `<div class="price-item"><div class="price-label">止损价</div><div class="price-value down">¥${r.stop_loss}</div></div>` : '<div class="price-item"><div class="price-label">止损价</div><div class="price-value neutral">-</div></div>';
     const target = r.target_price ? `<div class="price-item"><div class="price-label">目标价</div><div class="price-value up">¥${r.target_price}</div></div>` : '<div class="price-item"><div class="price-label">目标价</div><div class="price-value neutral">-</div></div>';
 
-    return `<div class="stock-card">
+    return `<div class="stock-card" style="${r.actionable===false?'opacity:0.75':''}">
       <div class="card-header">
         <div>
           <div class="stock-name">${r.name}</div>
-          <div class="stock-code">${r.symbol}</div>
+          <div class="stock-code">${r.symbol} · 现价¥${r.current_price}</div>
         </div>
-        <div class="score-badge">${r.score}</div>
+        <div class="score-badge" style="color:${r.actionable===false?'#6b7280':'#f59e0b'}">${r.score}</div>
       </div>
       <div class="signal-row">
         <span class="tag ${tagClass(r.combined_signal)}">${r.combined_signal}</span>
@@ -224,6 +238,7 @@ function renderResults(data) {
         <span class="tag tag-sector">${r.sector}</span>
       </div>
       <div class="reason-box">${r.combined_reason}</div>
+      ${actionableBar}
       <div class="price-row">${entry}${stop}${target}</div>
       <div class="timeframe-row">
         <div class="tf-item">

@@ -37,14 +37,23 @@ def analyze_multi_timeframe(symbol: str, name: str = "") -> MultiFrameSignal:
     )
 
 
+def _is_buy_signal(sig: str) -> bool:
+    """判断是否有效买点（排除已过期信号）。"""
+    return "买" in sig and "已过" not in sig
+
+
 def _combine(daily: ChanSignal, weekly: ChanSignal) -> tuple:
     d_sig = daily.signal_type
     w_sig = weekly.signal_type
     d_dir = daily.direction
     w_dir = weekly.direction
 
+    # 非可操作信号 → 强制降分
+    d_actionable = daily.actionable
+    w_actionable = weekly.actionable
+
     # 双周期买点共振（最强信号）
-    if "买" in d_sig and "买" in w_sig:
+    if _is_buy_signal(d_sig) and _is_buy_signal(w_sig) and d_actionable:
         resonance = "强共振"
         combined_signal = f"日线{d_sig}+周线{w_sig}"
         combined_reason = (f"【强共振】周线{w_sig}确认趋势，日线{d_sig}给出精确介入点。"
@@ -52,7 +61,7 @@ def _combine(daily: ChanSignal, weekly: ChanSignal) -> tuple:
         score = 9.0
 
     # 日线买点+周线同向多
-    elif "买" in d_sig and w_dir == "多":
+    elif _is_buy_signal(d_sig) and w_dir == "多" and d_actionable:
         resonance = "同向"
         combined_signal = d_sig
         combined_reason = (f"【日线买点+周线多头】周线方向向上支撑，日线出{d_sig}介入机会。"
@@ -60,7 +69,7 @@ def _combine(daily: ChanSignal, weekly: ChanSignal) -> tuple:
         score = 7.5
 
     # 周线买点+日线等待
-    elif "买" in w_sig and d_dir in ("多", "震荡"):
+    elif _is_buy_signal(w_sig) and d_dir in ("多", "震荡"):
         resonance = "同向"
         combined_signal = "周线买点-日线等待"
         combined_reason = (f"【周线买点形成】等待日线确认入场。"
@@ -88,6 +97,14 @@ def _combine(daily: ChanSignal, weekly: ChanSignal) -> tuple:
         combined_signal = "无信号"
         combined_reason = f"双周期同为{d_dir}向，暂无买卖点，持续观察。日线：{daily.reason}"
         score = 4.0 if d_dir == "多" else 3.0
+
+    # 日线买点已过（信号存在但价格已偏离）
+    elif d_sig == "买点已过":
+        resonance = "信号过期"
+        combined_signal = "买点已过-等待回调"
+        combined_reason = (f"【买点已过】{daily.actionable_note}。"
+                           f"若价格回调至买区，可重新考虑介入。")
+        score = 2.5  # 低分，不进入推荐列表
 
     # 分歧
     else:

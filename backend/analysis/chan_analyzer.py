@@ -8,15 +8,17 @@ from dataclasses import dataclass
 class ChanSignal:
     symbol: str
     date: str
-    signal_type: str        # "买点1" / "买点2" / "买点3" / "卖点1" / "卖点2" / "卖点3" / "无信号"
-    level: str              # "日线" / "周线" / "30分钟"
+    signal_type: str        # "买点1" / "买点2" / "卖点1" / "买点已过" / "无信号"
+    level: str              # "日线" / "周线"
     direction: str          # "多" / "空" / "震荡"
     reason: str             # 缠论依据说明
     price: float            # 当前价
     buy_zone: Optional[tuple] = None   # 买入区间 (low, high)
     stop_loss: Optional[float] = None  # 止损价
     target_price: Optional[float] = None  # 目标价
-    confidence: str = "中"   # 高/中/低
+    confidence: str = "中"  # 高/中/低
+    actionable: bool = True  # False=信号存在但价格已偏离，不可操作
+    actionable_note: str = ""  # 可操作性说明
 
 
 def analyze_stock(symbol: str, klines_df: pd.DataFrame) -> ChanSignal:
@@ -91,31 +93,60 @@ def _extract_signal(symbol: str, c, df: pd.DataFrame) -> ChanSignal:
     signal_type = "无信号"
     reason = f"当前走势{direction}向，最新笔力度{last_bi.power:.2f}。{zhongshu_info}"
     buy_zone = stop_loss = target = None
+    actionable = True
+    actionable_note = ""
 
     if len(c.bi_list) >= 5:
         prev_same = c.bi_list[-3]  # 同向前一笔
 
         if last_bi.direction.value == "向下":
-            # 下跌背驰 → 买点1
             if last_bi.power < prev_same.power * 0.8:
-                signal_type = "买点1"
+                bi_low = last_bi.low
+                zone_top = round(bi_low * 1.015, 2)
+                # 可操作性：现价偏离买区顶的幅度
+                deviation = (last_price - zone_top) / zone_top
+
+                if deviation <= 0.0:
+                    # 现价仍在买区内 → 标准买点
+                    signal_type = "买点1"
+                    buy_zone = (round(bi_low, 2), zone_top)
+                    stop_loss = round(bi_low * 0.97, 2)
+                    target = round(c.bi_list[-2].high * 0.98, 2)
+                    actionable = True
+                    actionable_note = f"现价¥{last_price}在买区内，可直接操作"
+                    confidence = "中"
+                elif deviation <= 0.05:
+                    # 现价略高(0-5%) → 等回调
+                    signal_type = "买点1"
+                    buy_zone = (round(bi_low, 2), zone_top)
+                    stop_loss = round(bi_low * 0.97, 2)
+                    target = round(c.bi_list[-2].high * 0.98, 2)
+                    actionable = True
+                    actionable_note = f"现价¥{last_price}略高于买区顶¥{zone_top}({deviation*100:.1f}%)，等回调再介入"
+                    confidence = "低"
+                else:
+                    # 现价偏离>5% → 信号已过
+                    signal_type = "买点已过"
+                    actionable = False
+                    actionable_note = (f"买点低点¥{round(bi_low,2)}，现价¥{last_price}"
+                                       f"已偏离{deviation*100:.1f}%，追高风险高，等下次回调机会")
+                    confidence = "低"
+
                 reason = (f"下跌背驰：末笔力度{last_bi.power:.2f} < 前同向笔{prev_same.power:.2f}×0.8。"
                           f"{zhongshu_info}")
-                buy_zone = (round(last_bi.low, 2), round(last_bi.low * 1.015, 2))
-                stop_loss = round(last_bi.low * 0.97, 2)
-                target = round(c.bi_list[-2].high * 0.98, 2)
-                confidence = "中"
+
             elif last_bi.power < prev_same.power:
                 signal_type = "买点2候选"
                 reason = f"下跌减速：末笔力度{last_bi.power:.2f} < 前同向笔{prev_same.power:.2f}，趋势弱化。{zhongshu_info}"
+                actionable_note = "观察性信号，等待进一步确认"
                 confidence = "低"
             else:
                 confidence = "低"
         else:
-            # 上涨背驰 → 卖点1
             if last_bi.power < prev_same.power * 0.8:
                 signal_type = "卖点1"
                 reason = f"上涨背驰：末笔力度{last_bi.power:.2f} < 前同向笔{prev_same.power:.2f}×0.8。{zhongshu_info}"
+                actionable_note = "持仓注意减仓风险"
                 confidence = "中"
             else:
                 confidence = "低"
@@ -123,17 +154,11 @@ def _extract_signal(symbol: str, c, df: pd.DataFrame) -> ChanSignal:
         confidence = "低"
 
     return ChanSignal(
-        symbol=symbol,
-        date=last_date,
-        signal_type=signal_type,
-        level="日线",
-        direction=direction,
-        reason=reason,
-        price=last_price,
-        buy_zone=buy_zone,
-        stop_loss=stop_loss,
-        target_price=target,
-        confidence=confidence,
+        symbol=symbol, date=last_date,
+        signal_type=signal_type, level="日线",
+        direction=direction, reason=reason, price=last_price,
+        buy_zone=buy_zone, stop_loss=stop_loss, target_price=target,
+        confidence=confidence, actionable=actionable, actionable_note=actionable_note,
     )
 
 

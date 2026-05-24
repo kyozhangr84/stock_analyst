@@ -128,11 +128,22 @@ def daily_recommendation_scan(top_sectors: int = 3) -> dict:
         stop = sig.daily.stop_loss
         target = sig.daily.target_price
 
-        # 若日线无买点，用周线数据
-        if entry is None and sig.weekly.buy_zone:
+        # 若日线无买点，用周线数据（周线同样需要可操作性检查）
+        if entry is None and sig.weekly.buy_zone and sig.weekly.actionable:
             entry = sig.weekly.buy_zone[0]
             stop = sig.weekly.stop_loss
             target = sig.weekly.target_price
+
+        # 可操作性标记
+        actionable = sig.daily.actionable
+        actionable_note = sig.daily.actionable_note
+
+        # 若有买入价，做最终校验：买入价不能低于现价20%（过于偏离）
+        current = sig.daily.price
+        if entry and entry < current * 0.8:
+            actionable = False
+            actionable_note = (f"买入价¥{entry}距现价¥{current}偏离{(current-entry)/current*100:.0f}%，"
+                               f"追高风险高，等待价格回调")
 
         recommendations.append({
             "symbol": sig.symbol,
@@ -146,10 +157,12 @@ def daily_recommendation_scan(top_sectors: int = 3) -> dict:
             "daily_direction": sig.daily.direction,
             "weekly_signal": sig.weekly.signal_type,
             "weekly_direction": sig.weekly.direction,
-            "current_price": sig.daily.price,
+            "current_price": current,
             "entry_price": entry,
             "stop_loss": stop,
             "target_price": target,
+            "actionable": actionable,
+            "actionable_note": actionable_note,
         })
 
     return {
