@@ -1,11 +1,28 @@
 """A股行情数据层 — AkShare封装，接口统一，方便切换Tushare."""
 import datetime
 import time
+import re
 import pandas as pd
 import akshare as ak
 from backend.core.config import CACHE_DIR
 import json
 import hashlib
+
+
+def clean_sector_name(raw_name: str) -> str:
+    """
+    清理baostock行业分类名称。
+    "C39计算机、通信和其他电子设备制造业" → "计算机通信电子制造"
+    """
+    if not raw_name:
+        return raw_name
+    # 去除开头的字母数字分类码 (如 C39, J66, K70)
+    name = re.sub(r'^[A-Z]\d{2}', '', raw_name).strip()
+    # 缩短过长的名称
+    name = (name.replace("、", "").replace("和其他", "")
+                .replace("制造业", "制造").replace("服务业", "服务")
+                .replace("管理业", "管理")[:12])
+    return name or raw_name
 
 
 def _cache_key(name: str, **kwargs) -> str:
@@ -159,7 +176,8 @@ def _sector_rank_from_limit_up(top_n: int = 10) -> dict:
     industry_count = industry_count[industry_count["name"].notna() & (industry_count["name"] != "")]
 
     top = industry_count.head(top_n)
-    result = [{"name": r["name"], "pct_chg": None, "main_inflow": None, "zt_count": int(r["count"])}
+    result = [{"name": clean_sector_name(r["name"]), "pct_chg": None,
+               "main_inflow": None, "zt_count": int(r["count"])}
               for _, r in top.iterrows()]
 
     return {

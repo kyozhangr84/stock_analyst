@@ -20,6 +20,7 @@ from backend.trading.broker_interface import get_broker
 from backend.core import cache
 from backend.core.watchlist import get_watchlist, add_to_watchlist, remove_from_watchlist
 from backend.analysis.trend_predictor import predict_trend
+from backend.core.stock_name import get_stock_name, get_names_batch, save_name
 from backend.core.config import HOST, PORT
 
 
@@ -28,10 +29,20 @@ async def lifespan(application):
     from backend.core.database import init_db
     from backend.core.data_init import startup_data_init
     from backend.core.precompute import startup_precompute
+    from backend.core.stock_name import (
+        bulk_import_from_watchlist, bulk_import_from_limit_up,
+        bulk_import_all_from_baostock
+    )
     init_db()
+    bulk_import_from_watchlist()   # 立即从关注列表预填名称
     start_scheduler()
-    startup_data_init()   # 后台检查并下载历史数据
-    startup_precompute()  # 后台预计算慢接口
+    startup_data_init()
+    startup_precompute()
+    import threading
+    # 延迟导入：涨停板名称（10秒后，等网络稳定）
+    threading.Timer(10, bulk_import_from_limit_up).start()
+    # 延迟导入：baostock全量A股名称（20秒后，后台静默）
+    threading.Timer(20, bulk_import_all_from_baostock).start()
     yield
     stop_scheduler()
 
@@ -261,15 +272,26 @@ async def api_stock_klines(symbol: str, period: str = "daily", count: int = 120)
     return data
 
 
+@app.get("/api/stock-name/{symbol}")
+async def api_stock_name(symbol: str):
+    """查询股票名称（供前端使用）。"""
+    return {"symbol": symbol, "name": get_stock_name(symbol)}
+
+
 @app.get("/api/stock-detail/{symbol}")
 async def api_stock_detail(symbol: str, name: str = "", refresh: bool = False):
     """
     股票详情全量数据：缠论+预测+消息面。
+    name为空时自动从名称缓存解析。
     """
+    # 自动解析名称，不再依赖调用方传参
+    resolved_name = name or get_stock_name(symbol)
+
     key = f"stock_detail_{symbol}"
     if not refresh:
         hit = cache.get(key)
         if hit:
+            hit["name"] = resolved_name  # 确保名称最新
             return {**hit, "_cached": True}
 
     from backend.data.market_data import get_klines
@@ -285,12 +307,12 @@ async def api_stock_detail(symbol: str, name: str = "", refresh: bool = False):
     chan = analyze_stock(symbol, df_d)
 
     # 走势预测
-    pred = predict_trend(symbol, name, df_d, df_w)
+    pred = predict_trend(symbol, resolved_name, df_d, df_w)
 
     # 消息面
     news_raw = get_all_news_for_stock(symbol)
     all_news = news_raw.get("announcements", []) + news_raw.get("em_news", [])
-    news_analysis = analyze_news_sentiment(all_news, symbol, name)
+    news_analysis = analyze_news_sentiment(all_news, symbol, resolved_name)
 
     # 综合决策
     pos_check = check_can_buy(symbol, 30000)
@@ -298,7 +320,7 @@ async def api_stock_detail(symbol: str, name: str = "", refresh: bool = False):
 
     result = {
         "symbol": symbol,
-        "name": name or symbol,
+        "name": resolved_name,
         "current_price": chan.price,
         "chan": {
             "signal_type": chan.signal_type,

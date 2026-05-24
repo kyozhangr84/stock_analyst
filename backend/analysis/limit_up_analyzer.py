@@ -24,6 +24,17 @@ def analyze_limit_up_stocks(date: str = None) -> list[dict]:
     if df is None or df.empty:
         return []
 
+    # 批量注册涨停板股票名称到缓存
+    try:
+        from backend.core.stock_name import save_names_batch
+        names_to_save = [(str(r.get("代码", "")), str(r.get("名称", "")), "A")
+                         for _, r in df.head(30).iterrows()
+                         if r.get("代码") and r.get("名称")]
+        if names_to_save:
+            save_names_batch(names_to_save)
+    except Exception:
+        pass
+
     results = []
     # 取前20只分析（避免API过于频繁）
     for _, row in df.head(20).iterrows():

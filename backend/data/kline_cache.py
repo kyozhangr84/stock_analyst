@@ -95,8 +95,9 @@ def cache_size(symbol: str = None) -> dict:
 
 # ─── 写缓存 ──────────────────────────────────────────────────
 
-def _upsert_klines(rows: list[dict], symbol: str, period: str):
-    """批量写入，跳过已有日期。"""
+def _upsert_klines(rows: list[dict], symbol: str, period: str,
+                   name: str = "") -> int:
+    """批量写入，跳过已有日期。顺带缓存股票名称。"""
     if not rows:
         return 0
     db = _Session()
@@ -129,13 +130,26 @@ def _bs_code(symbol: str) -> str:
 
 def download_history_baostock(symbol: str, years: int = 3,
                                period: str = "daily") -> int:
-    """用baostock下载历史K线并写入缓存。返回写入条数。"""
+    """用baostock下载历史K线并写入缓存。同时缓存股票名称。"""
     import baostock as bs
     freq_map = {"daily": "d", "weekly": "w"}
     freq = freq_map.get(period, "d")
     start = (datetime.date.today() - datetime.timedelta(days=years * 365)).strftime("%Y-%m-%d")
 
     lg = bs.login()
+
+    # 顺带查名称（只在首次下载时查一次）
+    stock_name = ""
+    try:
+        rs_info = bs.query_stock_basic(code=_bs_code(symbol))
+        while rs_info.error_code == "0" and rs_info.next():
+            row = rs_info.get_row_data()
+            if len(row) >= 2:
+                stock_name = row[1]
+                break
+    except Exception:
+        pass
+
     rs = bs.query_history_k_data_plus(
         _bs_code(symbol),
         "date,open,high,low,close,volume,amount",
@@ -159,7 +173,16 @@ def download_history_baostock(symbol: str, years: int = 3,
     bs.logout()
 
     rows = [r for r in rows if r["close"] is not None]
-    return _upsert_klines(rows, symbol, period)
+    n = _upsert_klines(rows, symbol, period)
+
+    # 保存名称到缓存
+    if stock_name:
+        try:
+            from backend.core.stock_name import save_name
+            save_name(symbol, stock_name, "A")
+        except Exception:
+            pass
+    return n
 
 
 def incremental_update(symbol: str, period: str = "daily") -> int:

@@ -96,6 +96,13 @@ def daily_recommendation_scan(top_sectors: int = 3) -> dict:
         # 备用模式：直接用涨停板股票
         try:
             zt_df = ak.stock_zt_pool_em(date=datetime.date.today().strftime("%Y%m%d"))
+            # 批量注册名称
+            try:
+                from backend.core.stock_name import save_names_batch
+                save_names_batch([(str(r.get("代码", "")), str(r.get("名称", "")), "A")
+                                  for _, r in zt_df.head(30).iterrows()])
+            except Exception:
+                pass
             # 取前20只涨停股直接扫描
             for _, row in zt_df.head(20).iterrows():
                 code = str(row.get("代码", ""))

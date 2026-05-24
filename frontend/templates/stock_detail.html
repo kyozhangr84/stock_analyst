@@ -89,16 +89,22 @@
 
 <script>
 const symbol = '{{ symbol }}';
+// 从URL params取name，若无则API自动解析
+const urlParams = new URLSearchParams(location.search);
+const urlName = urlParams.get('name') || '';
 let chartInstance = null;
 let klineData = null;
 
 async function loadDetail() {
-  // 先显示骨架，并发加载数据
   const [detailResp, klinesResp] = await Promise.all([
-    fetch(`/api/stock-detail/${symbol}?name=`).then(r => r.json()),
+    fetch(`/api/stock-detail/${symbol}?name=${encodeURIComponent(urlName)}`).then(r => r.json()),
     fetch(`/api/stock-klines/${symbol}?period=daily&count=120`).then(r => r.json()),
   ]);
   klineData = klinesResp;
+  // 更新页面title（有了真实名称后）
+  if (detailResp.name && detailResp.name !== symbol) {
+    document.title = `${detailResp.name}(${symbol}) — 交易分析`;
+  }
   renderDetail(detailResp);
 }
 
@@ -300,9 +306,16 @@ async function switchPeriod(period) {
 }
 
 async function addWatch() {
-  const name = document.querySelector('.stock-title')?.textContent || symbol;
-  await fetch(`/api/watchlist?symbol=${symbol}&name=${encodeURIComponent(name)}&market=A`, {method:'POST'});
-  alert(`已添加 ${name} 到关注列表`);
+  // 从已加载的数据中取名称，fallback到API查询
+  const titleEl = document.querySelector('.stock-title');
+  let name = titleEl?.textContent?.replace(' →', '').trim() || urlName || symbol;
+  if (!name || name === symbol) {
+    const resp = await fetch(`/api/stock-name/${symbol}`).then(r => r.json());
+    name = resp.name || symbol;
+  }
+  const market = symbol.length <= 5 && parseInt(symbol) < 10000 ? 'HK' : 'A';
+  await fetch(`/api/watchlist?symbol=${symbol}&name=${encodeURIComponent(name)}&market=${market}`, {method:'POST'});
+  alert(`已添加 ${name}(${symbol}) 到关注列表`);
 }
 
 loadDetail();
