@@ -3,190 +3,286 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>股票交易分析系统</title>
+<title>今日操作 — 股票分析系统</title>
+<script src="/_common.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; background: #0a0e1a; color: #e2e8f0; }
-  .nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 32px; }
-  .nav-brand { font-size: 18px; font-weight: 700; color: #60a5fa; }
-  .nav a { color: #94a3b8; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; transition: all .2s; }
+  body { font-family: -apple-system, 'PingFang SC', sans-serif; background: #0a0e1a; color: #e2e8f0; }
+  .nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0 20px; height: 52px; display: flex; align-items: center; gap: 4px; }
+  .nav-brand { font-size: 16px; font-weight: 700; color: #60a5fa; margin-right: 12px; white-space: nowrap; }
+  .nav a { color: #94a3b8; text-decoration: none; font-size: 13px; padding: 5px 10px; border-radius: 5px; white-space: nowrap; }
   .nav a:hover, .nav a.active { background: #1f2937; color: #e2e8f0; }
-  .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 24px; }
-  .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 20px; }
-  .card-title { font-size: 13px; color: #6b7280; margin-bottom: 12px; text-transform: uppercase; letter-spacing: .5px; }
-  .card-value { font-size: 28px; font-weight: 700; }
-  .up { color: #f87171; } .down { color: #34d399; } .neutral { color: #94a3b8; }
-  .section { margin-bottom: 28px; }
-  .section-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
-  .badge-strong { background: #991b1b; color: #fca5a5; }
-  .badge-mid { background: #92400e; color: #fcd34d; }
-  .badge-weak { background: #1e3a5f; color: #93c5fd; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { text-align: left; padding: 10px 12px; color: #6b7280; font-weight: 500; border-bottom: 1px solid #1f2937; }
-  td { padding: 10px 12px; border-bottom: 1px solid #111827; }
-  tr:hover td { background: #1a2234; }
-  .btn { padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: all .2s; }
-  .btn-primary { background: #2563eb; color: white; }
-  .btn-primary:hover { background: #1d4ed8; }
-  .btn-sm { padding: 4px 10px; font-size: 12px; }
-  #loading { display: none; position: fixed; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, #2563eb, #60a5fa); animation: loading 1s infinite; }
-  @keyframes loading { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
-  .summary-box { background: #1a2234; border-left: 3px solid #2563eb; padding: 12px 16px; border-radius: 0 8px 8px 0; font-size: 14px; line-height: 1.6; color: #cbd5e1; margin-bottom: 16px; }
+  .nav-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .container { max-width: 1300px; margin: 0 auto; padding: 20px; }
+  /* 日期+刷新行 */
+  .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  .page-date { font-size: 22px; font-weight: 700; }
+  .page-subtitle { font-size: 13px; color: #6b7280; margin-top: 2px; }
+  .btn { padding: 7px 14px; border-radius: 7px; border: none; cursor: pointer; font-size: 13px; }
+  .btn-primary { background: #2563eb; color: white; } .btn-primary:hover { background: #1d4ed8; }
+  .btn-sm { background: #1f2937; color: #94a3b8; font-size: 12px; padding: 4px 10px; }
+  /* 快速状态行 */
+  .status-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat-chip { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 14px 16px; }
+  .stat-label { font-size: 11px; color: #6b7280; margin-bottom: 5px; }
+  .stat-val { font-size: 22px; font-weight: 800; }
+  .up { color: #f87171; } .down { color: #34d399; } .neutral { color: #94a3b8; } .warn { color: #f59e0b; }
+  /* 主内容两栏 */
+  .main-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 16px; }
+  @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .card-title { font-size: 13px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+  /* 操作清单 */
+  .action-item { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #1f2937; cursor: pointer; }
+  .action-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .action-item:hover { background: #0f172a; margin: 0 -18px; padding-left: 18px; padding-right: 18px; border-radius: 6px; }
+  .action-icon { font-size: 22px; flex-shrink: 0; width: 32px; text-align: center; }
+  .action-body { flex: 1; min-width: 0; }
+  .action-title { font-size: 14px; font-weight: 600; margin-bottom: 3px; }
+  .action-desc { font-size: 12px; color: #6b7280; line-height: 1.5; }
+  .action-btn { flex-shrink: 0; padding: 4px 10px; border-radius: 5px; background: #1f2937; border: none; color: #94a3b8; font-size: 12px; cursor: pointer; align-self: center; white-space: nowrap; }
+  .action-btn:hover { background: #374151; }
+  .priority-high .action-title { color: #f87171; }
+  .priority-medium .action-title { color: #f59e0b; }
+  .priority-low .action-title { color: #94a3b8; }
+  /* 关注列表小卡 */
+  .watch-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #1f2937; cursor: pointer; }
+  .watch-row:last-child { border-bottom: none; }
+  .watch-row:hover { background: #0f172a; margin: 0 -18px; padding-left: 18px; padding-right: 18px; border-radius: 6px; }
+  .watch-name { font-size: 14px; font-weight: 600; }
+  .watch-sub { font-size: 11px; color: #6b7280; margin-top: 2px; }
+  .signal-pill { padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+  .pill-buy { background: #991b1b; color: #fca5a5; }
+  .pill-sell { background: #14532d; color: #86efac; }
+  .pill-none { background: #1f2937; color: #6b7280; }
+  .pill-warn { background: #451a03; color: #fcd34d; }
+  /* 板块小标签 */
+  .sector-chip { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #1f2937; font-size: 13px; }
+  .sector-chip:last-child { border-bottom: none; }
+  /* 工作流步骤 */
+  .workflow { display: flex; gap: 0; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; }
+  .wf-step { flex-shrink: 0; background: #111827; border: 1px solid #1f2937; border-radius: 8px; padding: 10px 14px; margin-right: 8px; min-width: 140px; }
+  .wf-time { font-size: 11px; color: #2563eb; font-weight: 700; margin-bottom: 4px; }
+  .wf-action { font-size: 13px; font-weight: 600; }
+  .wf-arrow { display: flex; align-items: center; color: #374151; font-size: 18px; margin-right: 8px; flex-shrink: 0; }
+  /* 空状态 */
+  .empty { text-align: center; padding: 30px; color: #4b5563; font-size: 13px; }
+  /* 数据新鲜度标记 */
+  .freshness { font-size: 11px; color: #4b5563; }
+  #loading-bar { height: 2px; background: linear-gradient(90deg, #2563eb, #60a5fa); position: fixed; top: 0; left: 0; right: 0; display: none; animation: progress 1.5s ease-in-out infinite; }
+  @keyframes progress { 0%{transform:translateX(-100%)} 100%{transform:translateX(100%)} }
 </style>
 </head>
 <body>
-<div id="loading"></div>
+<div id="loading-bar"></div>
 <nav class="nav">
-  <span class="nav-brand">📈 交易分析系统</span>
-  <a href="/" class="active">首页</a>
-  <a href="/report">板块报告</a>
-  <a href="/recommend">买卖点推荐</a>
+  <span class="nav-brand">📈 交易助手</span>
+  <a href="/" class="active">今日</a>
   <a href="/watchlist">⭐ 关注</a>
-  <a href="/positions">仓位管理</a>
-  <a href="/tracker">推荐追踪</a>
-  <a href="/backtest">策略回测</a>
-  <span id="nav-data-status" style="margin-left:auto;font-size:12px;color:#6b7280"></span>
-</nav>
-<!-- 数据初始化进度条（后台下载时显示） -->
-<div id="data-init-bar" style="display:none;background:#1a2234;border-bottom:1px solid #1f2937;padding:6px 24px;font-size:12px;display:flex;align-items:center;gap:12px">
-  <span style="color:#f59e0b">⬇ 后台下载历史数据</span>
-  <div style="flex:1;max-width:200px;background:#374151;border-radius:3px;height:4px">
-    <div id="data-init-progress" style="background:#2563eb;border-radius:3px;height:4px;width:0%;transition:width .5s"></div>
+  <a href="/recommend">推荐</a>
+  <a href="/report">板块</a>
+  <a href="/positions">仓位</a>
+  <a href="/tracker">追踪</a>
+  <a href="/backtest">回测</a>
+  <div class="nav-right">
+    <a href="/guide" style="font-size:12px;color:#4b5563">📖 使用手册</a>
   </div>
-  <span id="data-init-msg" style="color:#94a3b8"></span>
-</div>
+</nav>
 
 <div class="container">
-  <!-- 仓位概览 -->
-  <div class="grid" id="portfolio-overview">
-    <div class="card">
-      <div class="card-title">总仓位</div>
-      <div class="card-value neutral" id="position-ratio">加载中...</div>
+  <!-- 页头 -->
+  <div class="page-header">
+    <div>
+      <div class="page-date" id="page-date">今日操作中心</div>
+      <div class="page-subtitle" id="page-subtitle">加载中...</div>
     </div>
-    <div class="card">
-      <div class="card-title">持股数量</div>
-      <div class="card-value neutral" id="stock-count">-</div>
-      <div style="font-size:12px;color:#6b7280;margin-top:6px">上限 4 只</div>
-    </div>
-    <div class="card">
-      <div class="card-title">可用资金</div>
-      <div class="card-value neutral" id="cash">-</div>
-    </div>
-    <div class="card">
-      <div class="card-title">持仓市值</div>
-      <div class="card-value neutral" id="total-cost">-</div>
-    </div>
+    <button class="btn btn-primary" onclick="loadDashboard(true)">🔄 刷新</button>
   </div>
 
-  <!-- 涨停板分析 -->
-  <div class="section">
-    <div class="section-title">
-      🔥 今日涨停板 — 次日趋势预判
-      <button class="btn btn-primary btn-sm" onclick="loadLimitUp()">刷新</button>
+  <!-- 每日工作流 -->
+  <div class="workflow" id="workflow-bar">
+    <div class="wf-step"><div class="wf-time">09:00</div><div class="wf-action">看今日操作</div></div>
+    <div class="wf-arrow">→</div>
+    <div class="wf-step"><div class="wf-time">09:10</div><div class="wf-action">确认买卖点</div></div>
+    <div class="wf-arrow">→</div>
+    <div class="wf-step"><div class="wf-time">09:25</div><div class="wf-action">检查仓位</div></div>
+    <div class="wf-arrow">→</div>
+    <div class="wf-step"><div class="wf-time">盘中</div><div class="wf-action">监控止损</div></div>
+    <div class="wf-arrow">→</div>
+    <div class="wf-step"><div class="wf-time">15:30</div><div class="wf-action">涨停板分析</div></div>
+    <div class="wf-arrow">→</div>
+    <div class="wf-step"><div class="wf-time">17:00</div><div class="wf-action">板块推荐扫描</div></div>
+  </div>
+
+  <!-- 状态行 -->
+  <div class="status-bar" id="status-bar">
+    <div class="stat-chip"><div class="stat-label">总仓位</div><div class="stat-val neutral" id="s-ratio">-</div></div>
+    <div class="stat-chip"><div class="stat-label">持股</div><div class="stat-val neutral" id="s-count">-</div></div>
+    <div class="stat-chip"><div class="stat-label">可用资金</div><div class="stat-val neutral" id="s-cash">-</div></div>
+    <div class="stat-chip"><div class="stat-label">持仓市值</div><div class="stat-val neutral" id="s-cost">-</div></div>
+  </div>
+
+  <div class="main-grid">
+    <!-- 左列：今日操作清单 -->
+    <div>
+      <div class="card">
+        <div class="card-title">
+          🎯 今日操作清单
+          <span class="freshness" id="action-freshness"></span>
+        </div>
+        <div id="action-list"><div class="empty">加载中...</div></div>
+      </div>
+
+      <!-- 涨停板快览 -->
+      <div class="card">
+        <div class="card-title">
+          🔥 今日涨停板（次日候选）
+          <button class="btn-sm" onclick="loadLimitUp()">加载</button>
+        </div>
+        <div id="limitup-list"><div class="empty">点击"加载"获取今日涨停板数据</div></div>
+      </div>
     </div>
-    <div id="limit-up-summary" class="summary-box" style="display:none"></div>
-    <div id="limit-up-container">
-      <table>
-        <thead><tr>
-          <th>代码</th><th>名称</th><th>封板时间</th><th>打开次数</th>
-          <th>封板强度</th><th>消息面</th><th>缠论</th>
-          <th>评级</th><th>建议</th><th>买入区间</th><th>止损</th><th>目标</th>
-        </tr></thead>
-        <tbody id="limit-up-body"><tr><td colspan="12" style="text-align:center;color:#6b7280;padding:32px">点击"刷新"加载涨停板数据</td></tr></tbody>
-      </table>
+
+    <!-- 右列：关注列表 + 板块 -->
+    <div>
+      <div class="card">
+        <div class="card-title">
+          ⭐ 我的关注
+          <a href="/watchlist" style="font-size:12px;color:#2563eb">全部分析 →</a>
+        </div>
+        <div id="watch-list"><div class="empty">加载中...</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          📊 今日热点行业
+          <span class="freshness" id="sector-freshness"></span>
+        </div>
+        <div id="sector-list"><div class="empty">加载中...</div></div>
+      </div>
     </div>
   </div>
 </div>
 
 <script>
-async function fetchJSON(url) {
-  document.getElementById('loading').style.display = 'block';
-  try {
-    const r = await fetch(url);
-    return await r.json();
-  } finally {
-    document.getElementById('loading').style.display = 'none';
-  }
+// ── 并行加载仪表盘数据 ─────────────────────────────────────
+async function loadDashboard(force = false) {
+  document.getElementById('loading-bar').style.display = 'block';
+  if (force) ClientCache.del('dashboard_ui');
+
+  // 并行请求三个接口
+  const [dash, hotSectors] = await Promise.all([
+    cachedFetch('/api/dashboard', 'dashboard_ui', TTL.portfolio),
+    cachedFetch('/api/hot-sectors', 'hotSectors', TTL.hotSectors),
+  ]);
+
+  renderStatus(dash.portfolio);
+  renderActionItems(dash.action_items || []);
+  renderWatchSignals(dash.watch_signals || []);
+  renderSectors(hotSectors.top_sectors || []);
+
+  const d = new Date();
+  document.getElementById('page-date').textContent =
+    `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 操作中心`;
+  document.getElementById('page-subtitle').textContent =
+    `更新于 ${dash.generated_at}${dash._cached ? ' (缓存)' : ''}`;
+
+  document.getElementById('loading-bar').style.display = 'none';
 }
 
-async function loadPortfolio() {
-  const data = await fetchJSON('/api/portfolio');
-  const ratio = (data.position_ratio * 100).toFixed(1);
-  const ratioEl = document.getElementById('position-ratio');
-  ratioEl.textContent = ratio + '%';
-  ratioEl.className = 'card-value ' + (ratio >= 50 ? 'up' : ratio >= 30 ? 'neutral' : 'down');
-  document.getElementById('stock-count').textContent = data.stock_count;
-  document.getElementById('cash').textContent = '¥' + (data.cash/10000).toFixed(1) + '万';
-  document.getElementById('total-cost').textContent = '¥' + (data.total_cost/10000).toFixed(1) + '万';
+function renderStatus(p) {
+  if (!p) return;
+  const r = (p.position_ratio * 100).toFixed(1);
+  const rEl = document.getElementById('s-ratio');
+  rEl.textContent = r + '%';
+  rEl.className = 'stat-val ' + (r >= 50 ? 'up' : r >= 30 ? 'warn' : 'down');
+  document.getElementById('s-count').textContent = p.stock_count + ' / 4只';
+  document.getElementById('s-cash').textContent = fmtWan(p.cash);
+  document.getElementById('s-cost').textContent = fmtWan(p.total_cost);
 }
 
-async function loadLimitUp() {
-  const data = await fetchJSON('/api/limit-up');
-  const stocks = data.stocks || [];
-  const tbody = document.getElementById('limit-up-body');
-
-  if (!stocks.length) {
-    tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;color:#6b7280;padding:32px">暂无涨停数据</td></tr>';
+function renderActionItems(items) {
+  const el = document.getElementById('action-list');
+  if (!items.length) {
+    el.innerHTML = `<div class="empty">✅ 今日暂无需处理事项<br><span style="font-size:11px;margin-top:6px;display:block">市场平稳，可前往关注页查看最新分析</span></div>`;
     return;
   }
-
-  const ratingClass = { '强': 'badge-strong', '中': 'badge-mid', '弱': 'badge-weak' };
-  const sentimentClass = { '利好': 'up', '利空': 'down', '中性': 'neutral' };
-
-  tbody.innerHTML = stocks.map(s => {
-    if (s.error) return `<tr><td colspan="12" style="color:#f87171">${s.error}</td></tr>`;
-    const entry = s.entry_price ? `¥${s.entry_price}` : '-';
-    const sl = s.stop_loss ? `<span class="down">¥${s.stop_loss}</span>` : '-';
-    const target = s.target_price ? `<span class="up">¥${s.target_price}</span>` : '-';
-    return `<tr style="cursor:pointer" onclick="window.location='/stock/${s.symbol}?name=${encodeURIComponent(s.name)}'">
-      <td style="font-family:monospace;color:#60a5fa">${s.symbol}</td>
-      <td><strong>${s.name}</strong></td>
-      <td>${s.limit_time || '-'}</td>
-      <td>${s.seal_count || 0}次</td>
-      <td><span class="badge ${ratingClass[s.seal_strength] || 'badge-weak'}">${s.seal_strength}</span></td>
-      <td><span class="${sentimentClass[s.news_sentiment] || 'neutral'}">${s.news_sentiment}</span></td>
-      <td style="font-size:12px;color:#94a3b8">${s.chan_signal}</td>
-      <td><span class="badge ${ratingClass[s.rating] || 'badge-weak'}">${s.rating}</span></td>
-      <td><strong>${s.action}</strong></td>
-      <td>${entry}</td>
-      <td>${sl}</td>
-      <td>${target}</td>
-    </tr>`;
-  }).join('');
-
-  // 强评级数量摘要
-  const strong = stocks.filter(s => s.rating === '强').length;
-  const mid = stocks.filter(s => s.rating === '中').length;
-  const summaryEl = document.getElementById('limit-up-summary');
-  summaryEl.style.display = 'block';
-  summaryEl.textContent = `共${stocks.length}只涨停股：强评级${strong}只，中评级${mid}只。强评级为次日重点关注对象。`;
+  el.innerHTML = items.map(item => `
+    <div class="action-item priority-${item.priority}" onclick="window.location='${item.action_url}'">
+      <div class="action-icon">${item.icon}</div>
+      <div class="action-body">
+        <div class="action-title">${item.title}</div>
+        <div class="action-desc">${item.desc}</div>
+      </div>
+      <button class="action-btn">${item.action_label}</button>
+    </div>`).join('');
+  document.getElementById('action-freshness').textContent = `${items.length}项`;
 }
 
-loadPortfolio();
-// 轮询数据初始化进度
-(async function pollDataStatus() {
-  try {
-    const d = await fetch('/api/data-status').then(r => r.json());
-    const tasks = d.tasks || [];
-    const running = tasks.find(t => t.status === 'running');
-    const bar = document.getElementById('data-init-bar');
-    const navStatus = document.getElementById('nav-data-status');
+function renderWatchSignals(signals) {
+  const el = document.getElementById('watch-list');
+  if (!signals.length) {
+    el.innerHTML = `<div class="empty">关注列表为空<br><a href="/watchlist" style="color:#2563eb;font-size:12px">去添加关注</a></div>`;
+    return;
+  }
+  el.innerHTML = signals.map(w => {
+    const pillCls = w.signal?.includes('买') && !w.signal?.includes('已过') ? 'pill-buy'
+                  : w.signal?.includes('卖') ? 'pill-sell'
+                  : w.signal === '待分析' ? 'pill-warn'
+                  : 'pill-none';
+    return `<div class="watch-row" onclick="goDetail('${w.symbol}', '${w.name}')">
+      <div>
+        <div class="watch-name">${w.name}
+          <span style="font-family:monospace;font-size:11px;color:#6b7280;margin-left:4px">${w.symbol}</span>
+          ${w.market === 'HK' ? '<span style="font-size:10px;color:#a78bfa;margin-left:3px">HK</span>' : ''}
+        </div>
+        <div class="watch-sub">${w.action !== '-' ? '建议: ' + w.action : ''} ${w.price ? '¥' + w.price : ''}</div>
+      </div>
+      <span class="signal-pill ${pillCls}">${w.signal || '-'}</span>
+    </div>`;
+  }).join('');
+}
 
-    if (running) {
-      bar.style.display = 'flex';
-      document.getElementById('data-init-progress').style.width = running.progress_pct + '%';
-      document.getElementById('data-init-msg').textContent = running.message;
-      navStatus.textContent = `K线下载 ${running.progress_pct.toFixed(0)}%`;
-      setTimeout(pollDataStatus, 5000); // 每5秒更新
-    } else {
-      bar.style.display = 'none';
-      const stats = d.kline_cache || {};
-      navStatus.textContent = `K线: ${stats.symbols_cached||0}只 ${((stats.total_bars||0)/10000).toFixed(1)}万条`;
-    }
-  } catch(e) {}
-})();
+function renderSectors(sectors) {
+  const el = document.getElementById('sector-list');
+  if (!sectors.length) {
+    el.innerHTML = `<div class="empty">板块数据加载中...</div>`;
+    return;
+  }
+  el.innerHTML = sectors.slice(0, 5).map(s => {
+    const cnt = s.zt_count ? `涨停${s.zt_count}只` : (s.pct_chg != null ? (s.pct_chg >= 0 ? '+' : '') + parseFloat(s.pct_chg).toFixed(2) + '%' : '');
+    const cls = s.pct_chg >= 0 ? 'up' : s.pct_chg < 0 ? 'down' : 'up';
+    return `<div class="sector-chip">
+      <span>${s.name}</span>
+      <span class="${cls}" style="font-size:12px;font-weight:600">${cnt}</span>
+    </div>`;
+  }).join('');
+  document.getElementById('sector-freshness').textContent = `${sectors.length}个板块`;
+}
+
+// ── 涨停板（懒加载，用户点击才请求）─────────────────────────
+async function loadLimitUp() {
+  const el = document.getElementById('limitup-list');
+  el.innerHTML = '<div class="empty">加载中...</div>';
+  const data = await cachedFetch('/api/limit-up', 'limitUp', TTL.limitUp);
+  const stocks = (data.stocks || []).filter(s => !s.error).slice(0, 8);
+  if (!stocks.length) {
+    el.innerHTML = '<div class="empty">暂无涨停数据（非交易时间）</div>';
+    return;
+  }
+  const ratingCls = {'强': 'pill-buy', '中': 'pill-warn', '弱': 'pill-none'};
+  el.innerHTML = stocks.map(s => `
+    <div class="watch-row" onclick="goDetail('${s.symbol}', '${s.name}')">
+      <div>
+        <div class="watch-name">${s.name} <span style="font-family:monospace;font-size:11px;color:#6b7280">${s.symbol}</span></div>
+        <div class="watch-sub">封板${s.limit_time || '-'} · 打开${s.seal_count || 0}次 · ${s.news_sentiment}</div>
+      </div>
+      <span class="signal-pill ${ratingCls[s.rating] || 'pill-none'}">${s.rating} ${s.action}</span>
+    </div>`).join('');
+}
+
+// 启动：并行加载
+loadDashboard();
 </script>
 </body>
 </html>

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>使用手册 — 股票分析系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'PingFang SC', sans-serif; background: #0a0e1a; color: #e2e8f0; }
+  .nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0 20px; height: 52px; display: flex; align-items: center; gap: 4px; }
+  .nav-brand { font-size: 16px; font-weight: 700; color: #60a5fa; margin-right: 12px; }
+  .nav a { color: #94a3b8; text-decoration: none; font-size: 13px; padding: 5px 10px; border-radius: 5px; }
+  .nav a:hover { background: #1f2937; color: #e2e8f0; }
+  .container { max-width: 900px; margin: 0 auto; padding: 32px 20px; }
+  h1 { font-size: 28px; font-weight: 800; margin-bottom: 8px; }
+  .subtitle { color: #6b7280; font-size: 15px; margin-bottom: 32px; }
+  .section { margin-bottom: 36px; }
+  h2 { font-size: 18px; font-weight: 700; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid #1f2937; }
+  h3 { font-size: 15px; font-weight: 600; color: #60a5fa; margin-bottom: 8px; }
+  p { font-size: 14px; color: #94a3b8; line-height: 1.8; margin-bottom: 10px; }
+  .timeline { position: relative; }
+  .tl-item { display: flex; gap: 16px; margin-bottom: 20px; }
+  .tl-time { width: 80px; flex-shrink: 0; text-align: right; }
+  .tl-time-val { font-size: 14px; font-weight: 700; color: #2563eb; }
+  .tl-line { display: flex; flex-direction: column; align-items: center; margin: 0 4px; }
+  .tl-dot { width: 10px; height: 10px; border-radius: 50%; background: #2563eb; flex-shrink: 0; }
+  .tl-vert { flex: 1; width: 1px; background: #1f2937; }
+  .tl-body { flex: 1; padding-bottom: 8px; }
+  .tl-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .tl-desc { font-size: 13px; color: #6b7280; line-height: 1.6; }
+  .tl-link { font-size: 12px; color: #2563eb; text-decoration: none; margin-top: 4px; display: inline-block; }
+  .rule-box { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 18px; margin-bottom: 12px; }
+  .rule-title { font-size: 14px; font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .rule-body { font-size: 13px; color: #94a3b8; line-height: 1.7; }
+  .rule-body ul { padding-left: 18px; }
+  .rule-body li { margin-bottom: 4px; }
+  .signal-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .signal-table th { text-align: left; padding: 8px 12px; color: #6b7280; font-size: 12px; border-bottom: 1px solid #1f2937; }
+  .signal-table td { padding: 10px 12px; border-bottom: 1px solid #0f172a; color: #cbd5e1; }
+  .signal-table tr:hover td { background: #1f2937; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .badge-buy { background: #991b1b; color: #fca5a5; }
+  .badge-sell { background: #14532d; color: #86efac; }
+  .badge-none { background: #1f2937; color: #94a3b8; }
+  .badge-warn { background: #451a03; color: #fcd34d; }
+  .checklist { list-style: none; }
+  .checklist li { padding: 8px 0; border-bottom: 1px solid #1f2937; font-size: 14px; display: flex; gap: 10px; }
+  .checklist li:last-child { border-bottom: none; }
+  .check-icon { font-size: 16px; }
+  .highlight { background: #1a2234; border-left: 3px solid #2563eb; padding: 12px 16px; border-radius: 0 8px 8px 0; font-size: 13px; color: #cbd5e1; line-height: 1.7; margin-bottom: 16px; }
+  .warning { background: #1a100a; border-left: 3px solid #f59e0b; padding: 12px 16px; border-radius: 0 8px 8px 0; font-size: 13px; color: #fcd34d; line-height: 1.7; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <span class="nav-brand">📈 交易助手</span>
+  <a href="/">今日</a>
+  <a href="/watchlist">⭐ 关注</a>
+  <a href="/recommend">推荐</a>
+  <a href="/report">板块</a>
+  <a href="/positions">仓位</a>
+  <a href="/tracker">追踪</a>
+  <a href="/backtest">回测</a>
+</nav>
+
+<div class="container">
+  <h1>📖 使用手册</h1>
+  <p class="subtitle">系统如何辅助你的A股交易决策 — 从看盘到下单的完整工作流</p>
+
+  <!-- 核心原则 -->
+  <div class="section">
+    <h2>🧭 核心使用原则</h2>
+    <div class="highlight">
+      本系统是你的<strong>决策辅助工具</strong>，不是自动交易机器人。<br>
+      系统提供缠论信号+消息面+走势预测，<strong>最终买卖决策由你来做</strong>。<br>
+      建议流程：系统给出信号 → 你查看原因 → 你判断是否合理 → 执行
+    </div>
+    <div class="warning">
+      ⚠ 仓位硬约束：系统强制执行总仓位≤50%、单股≤15%、最多4只。这是保护性设计，禁止手动绕过。
+    </div>
+  </div>
+
+  <!-- 每日工作流 -->
+  <div class="section">
+    <h2>⏰ 每日标准工作流（总耗时约15分钟）</h2>
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-time"><div class="tl-time-val">09:00</div></div>
+        <div class="tl-line"><div class="tl-dot"></div><div class="tl-vert"></div></div>
+        <div class="tl-body">
+          <div class="tl-title">查看今日操作中心（首页）</div>
+          <div class="tl-desc">系统自动生成"今日操作清单"：止损预警、买点信号、仓位提示。优先处理红色警告，5分钟内完成扫描。</div>
+          <a class="tl-link" href="/">→ 今日操作中心</a>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-time"><div class="tl-time-val">09:10</div></div>
+        <div class="tl-line"><div class="tl-dot"></div><div class="tl-vert"></div></div>
+        <div class="tl-body">
+          <div class="tl-title">检查关注列表买卖点</div>
+          <div class="tl-desc">关注列表显示每只股票的缠论信号和操作建议。重点看"买点1"且标注✓可操作的股票，点击名字进入详情页核实。</div>
+          <a class="tl-link" href="/watchlist">→ 我的关注</a>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-time"><div class="tl-time-val">09:20</div></div>
+        <div class="tl-line"><div class="tl-dot"></div><div class="tl-vert"></div></div>
+        <div class="tl-body">
+          <div class="tl-title">决策前检查仓位</div>
+          <div class="tl-desc">确认总仓位低于50%，单股可用资金充足，再执行买入。买入后立即在仓位页录入，以便止损监控生效。</div>
+          <a class="tl-link" href="/positions">→ 仓位管理</a>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-time"><div class="tl-time-val">盘中</div></div>
+        <div class="tl-line"><div class="tl-dot"></div><div class="tl-vert"></div></div>
+        <div class="tl-body">
+          <div class="tl-title">止损监控（系统自动）</div>
+          <div class="tl-desc">系统每小时检查持仓。若某股亏损≥8%，首页操作清单会出现🚨红色警告。无需盯盘，只需偶尔刷新首页。</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-time"><div class="tl-time-val">15:30</div></div>
+        <div class="tl-line"><div class="tl-dot"></div><div class="tl-vert"></div></div>
+        <div class="tl-body">
+          <div class="tl-title">涨停板分析（明日候选）</div>
+          <div class="tl-desc">今日涨停股是明日短线的主要候选。首页点"加载"看涨停板，强评级+封板早的股票加入关注列表，明天09:00分析。</div>
+          <a class="tl-link" href="/">→ 首页涨停板</a>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-time"><div class="tl-time-val">17:00</div></div>
+        <div class="tl-line"><div class="tl-dot"></div></div>
+        <div class="tl-body">
+          <div class="tl-title">热点板块推荐扫描（可选）</div>
+          <div class="tl-desc">每周1-2次，扫描热点板块龙头的缠论信号，发现新的中线机会。耗时约2分钟（数据已缓存）。</div>
+          <a class="tl-link" href="/recommend">→ 买卖点推荐</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 信号说明 -->
+  <div class="section">
+    <h2>📊 缠论信号说明</h2>
+    <p>系统基于<strong>缠中说禅</strong>理论的核心概念（笔、线段、中枢、背驰）生成信号，用白话解释如下：</p>
+    <table class="signal-table">
+      <thead><tr><th>信号</th><th>含义</th><th>操作建议</th></tr></thead>
+      <tbody>
+        <tr><td><span class="badge badge-buy">买点1</span></td><td>下跌力度衰减（背驰），当前价在买入区间内</td><td>可按买入区间分批介入，设好止损</td></tr>
+        <tr><td><span class="badge badge-sell">卖点1</span></td><td>上涨力度衰减（背驰），高位风险</td><td>持仓减仓或止盈，不宜新仓追高</td></tr>
+        <tr><td><span class="badge badge-warn">买点已过</span></td><td>买点形成后价格已大幅反弹，错过介入时机</td><td>不追高，等待下次回调或新的买点</td></tr>
+        <tr><td><span class="badge badge-none">无信号</span></td><td>当前无明确买卖点，趋势方向判断仅供参考</td><td>耐心观察，不操作也是一种操作</td></tr>
+        <tr><td><span class="badge badge-none">买点2候选</span></td><td>下跌减速但尚未确认背驰</td><td>谨慎观察，等待进一步确认</td></tr>
+      </tbody>
+    </table>
+    <div class="highlight" style="margin-top:12px">
+      <strong>重要：</strong>看到"买点1"不代表立即买入。要同时检查：<br>
+      ① 买点是否"可操作"（现价在买区附近）<br>
+      ② 周线方向是否支持（同向为佳）<br>
+      ③ 消息面是否有重大利空<br>
+      ④ 仓位是否允许（总仓位<50%）
+    </div>
+  </div>
+
+  <!-- 各功能说明 -->
+  <div class="section">
+    <h2>🗺 各功能用途速查</h2>
+    <div class="rule-box">
+      <div class="rule-title">🏠 今日操作（首页）</div>
+      <div class="rule-body">每天最先打开的页面。显示：止损预警、买点信号、仓位提示。<br>
+      <strong>什么时候用：</strong>每个交易日早上9点，以及盘中想快速了解账户状态。</div>
+    </div>
+    <div class="rule-box">
+      <div class="rule-title">⭐ 我的关注</div>
+      <div class="rule-body">你重点跟踪的股票（当前：比亚迪、宁德时代、光环新网、美团-W）。每只股票显示完整缠论分析+走势预测+操作指引。<br>
+      <strong>什么时候用：</strong>每天交易前，点"分析全部"更新信号。在这里做决策是否买入。</div>
+    </div>
+    <div class="rule-box">
+      <div class="rule-title">🎯 买卖点推荐</div>
+      <div class="rule-body">扫描热点板块龙头股的缠论信号，发现关注列表以外的机会。耗时60-120秒，数据有缓存。<br>
+      <strong>什么时候用：</strong>每周1-2次，找新的中线标的。不要每天都扫，信号频率不高。</div>
+    </div>
+    <div class="rule-box">
+      <div class="rule-title">📊 板块报告</div>
+      <div class="rule-body">今日涨跌板块排行，了解市场风格（哪些行业强势）。<br>
+      <strong>什么时候用：</strong>每天收盘后快速了解市场结构，决定明天关注哪个方向。</div>
+    </div>
+    <div class="rule-box">
+      <div class="rule-title">💼 仓位管理</div>
+      <div class="rule-body">记录你的持仓（手动录入买卖），实时计算盈亏和仓位占比。系统强制50%上限。<br>
+      <strong>什么时候用：</strong>每次买卖后立即录入，保持数据准确，止损预警才有效。</div>
+    </div>
+    <div class="rule-box">
+      <div class="rule-title">📈 推荐追踪</div>
+      <div class="rule-body">记录每次推荐结果，统计历史胜率，帮你判断系统信号的可靠性。<br>
+      <strong>什么时候用：</strong>每次推荐信号落地后（不管盈亏），更新结果。积累后能看到真实胜率。</div>
+    </div>
+    <div class="rule-box">
+      <div class="rule-title">🔬 策略回测</div>
+      <div class="rule-body">用历史数据验证缠论背驰策略的表现，了解某只股票的历史胜率。<br>
+      <strong>什么时候用：</strong>考虑买入某只陌生股票前，先看看历史数据表现如何。</div>
+    </div>
+  </div>
+
+  <!-- 风控规则 -->
+  <div class="section">
+    <h2>🛡 仓位风控规则</h2>
+    <ul class="checklist">
+      <li><span class="check-icon">✅</span><span><strong>总仓位≤50%</strong>：任何时候至少保持一半资金空仓。这是保护性设计，防止满仓被套。</span></li>
+      <li><span class="check-icon">✅</span><span><strong>单股≤15%</strong>：单只股票不超过总资金15%，避免一只股票的风险影响全局。</span></li>
+      <li><span class="check-icon">✅</span><span><strong>最多4只</strong>：同时持有不超过4只股票，保证精力集中，能认真跟踪每只。</span></li>
+      <li><span class="check-icon">⚠</span><span><strong>止损≥8%</strong>：亏损超8%触发预警，系统推送提醒。建议在买入时就设好止损价并执行。</span></li>
+      <li><span class="check-icon">💡</span><span><strong>分批买入</strong>：买点1出现后不要全仓一次打入，建议先用3-5%试仓，确认走势后再补仓。</span></li>
+    </ul>
+  </div>
+
+  <!-- 常见问题 -->
+  <div class="section">
+    <h2>❓ 常见问题</h2>
+    <div class="rule-box">
+      <div class="rule-title">Q：关注列表显示"待分析"怎么处理？</div>
+      <div class="rule-body">进入"我的关注"页面，点击"分析全部"按钮，系统会逐只更新分析。分析结果缓存2小时，不需要每次手动更新。</div>
+    </div>
+    <div class="rule-box">
+      <div class="rule-title">Q：买入区间价格为什么有时候远低于现价？</div>
+      <div class="rule-body">这是"买点已过"的情况——买点在过去某个时间形成，价格已经反弹上去了。系统会标注⚠并说明偏离幅度，此时不要追高，等待下次回调或新的买点出现。</div>
+    </div>
+    <div class="rule-box">
+      <div class="rule-title">Q：系统推荐的股票一定能赚钱吗？</div>
+      <div class="rule-body">不一定。缠论信号有一定的历史胜率（回测约60-80%），但不代表每次都对。A股受政策、外部事件影响大，缠论信号是参考，最终决策需要结合你的判断。建议通过"推荐追踪"积累自己的实际数据。</div>
+    </div>
+    <div class="rule-box">
+      <div class="rule-title">Q：数据加载很慢怎么办？</div>
+      <div class="rule-body">大部分数据有缓存：首次加载后，再次访问同一页面数据秒级返回。若数据过期需要刷新，建议在非高频时段（如9:30前、15:30后）请求，避开AkShare接口限流。</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

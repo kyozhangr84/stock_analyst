@@ -1,7 +1,7 @@
 """主应用入口。"""
 import datetime
 from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pathlib import Path
@@ -41,6 +41,167 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "frontend" / "templates"))
 app = FastAPI(title="股票交易分析系统", version="0.2.0", lifespan=lifespan)
 
 # ─── Web页面 ───────────────────────────────────────────────
+
+@app.get("/_common.js")
+async def common_js():
+    return FileResponse(str(BASE_DIR / "frontend" / "templates" / "_common.js"),
+                        media_type="application/javascript")
+
+
+@app.get("/guide", response_class=HTMLResponse)
+async def guide_page(request: Request):
+    return templates.TemplateResponse(request, "guide.html")
+
+
+@app.get("/api/dashboard")
+async def api_dashboard():
+    """
+    首页智能仪表盘数据 — 并行聚合所有关键信息。
+    告诉用户：今天该做什么。
+    """
+    import asyncio
+    from backend.core.watchlist import get_watchlist
+    from backend.core.position_manager import get_portfolio
+
+    key = "dashboard"
+    hit = cache.get(key)
+    if hit:
+        return {**hit, "_cached": True}
+
+    # 1. 持仓（快，读DB）
+    portfolio = get_portfolio()
+
+    # 2. 关注列表（快，读DB）
+    watchlist = get_watchlist()
+
+    # 3. 关注股票信号（从缓存读，不实时计算）
+    watch_signals = []
+    for w in watchlist[:8]:
+        sym = w["symbol"]
+        cached_sig = cache.get(f"watch_analysis_{sym}") or cache.get(f"stock_full_{sym}")
+        if cached_sig:
+            watch_signals.append({
+                "symbol": sym,
+                "name": w["name"],
+                "market": w["market"],
+                "signal": cached_sig.get("chan", cached_sig.get("multi_timeframe", {})).get(
+                    "signal_type", "未分析"),
+                "actionable": cached_sig.get("chan", {}).get("actionable", True),
+                "price": cached_sig.get("current_price"),
+                "action": cached_sig.get("decision", {}).get("action", "-"),
+            })
+        else:
+            watch_signals.append({
+                "symbol": sym, "name": w["name"],
+                "market": w["market"], "signal": "待分析",
+                "actionable": None, "price": None, "action": "-",
+            })
+
+    # 4. 止损预警（从持仓算）
+    stop_alerts = []
+    for sym, h in portfolio.get("holdings", {}).items():
+        if h.get("stop_triggered"):
+            stop_alerts.append({
+                "symbol": sym, "name": h.get("name", sym),
+                "pnl_pct": h.get("pnl_pct", 0),
+                "current": h.get("current_price", 0),
+                "cost": h.get("cost", 0),
+            })
+
+    # 5. 快速板块（从缓存读）
+    sectors_cache = cache.get("hot_sectors") or cache.get("sector_report")
+    top3_sectors = []
+    if sectors_cache:
+        gains = sectors_cache.get("top_sectors", sectors_cache.get("top_gain", []))
+        top3_sectors = gains[:3]
+
+    result = {
+        "date": str(datetime.date.today()),
+        "generated_at": datetime.datetime.now().strftime("%H:%M"),
+        "portfolio": {
+            "position_ratio": portfolio["position_ratio"],
+            "cash": portfolio["cash"],
+            "stock_count": portfolio["stock_count"],
+            "total_cost": portfolio["total_cost"],
+        },
+        "stop_alerts": stop_alerts,
+        "watch_signals": watch_signals,
+        "top3_sectors": top3_sectors,
+        "action_items": _build_action_items(portfolio, watch_signals, stop_alerts),
+    }
+    cache.set(key, result, 300)  # 5分钟缓存
+    return result
+
+
+def _build_action_items(portfolio, watch_signals, stop_alerts) -> list[dict]:
+    """生成今日操作清单（优先级排序）。"""
+    items = []
+
+    # 止损优先
+    for a in stop_alerts:
+        items.append({
+            "priority": "high",
+            "type": "stop_loss",
+            "icon": "🚨",
+            "title": f"止损预警：{a['name']}",
+            "desc": f"当前亏损 {abs(a['pnl_pct']):.1f}%，已触发止损线，建议立即处理",
+            "action_label": "查看详情",
+            "action_url": f"/stock/{a['symbol']}",
+        })
+
+    # 可操作买点
+    for w in watch_signals:
+        if w.get("actionable") and "买" in w.get("signal", ""):
+            items.append({
+                "priority": "high",
+                "type": "buy_signal",
+                "icon": "🎯",
+                "title": f"买点信号：{w['name']}",
+                "desc": f"{w['signal']}，现价¥{w['price']}，建议：{w['action']}",
+                "action_label": "查看详情",
+                "action_url": f"/stock/{w['symbol']}",
+            })
+
+    # 仓位预警
+    ratio = portfolio["position_ratio"]
+    if ratio > 0.45:
+        items.append({
+            "priority": "medium",
+            "type": "position_warn",
+            "icon": "⚠",
+            "title": f"仓位偏高：{ratio*100:.0f}%",
+            "desc": f"已接近50%上限，剩余资金{(portfolio['cash']/10000):.1f}万，谨慎加仓",
+            "action_label": "仓位管理",
+            "action_url": "/positions",
+        })
+
+    # 待分析提示
+    unanalyzed = [w for w in watch_signals if w.get("signal") == "待分析"]
+    if unanalyzed:
+        items.append({
+            "priority": "low",
+            "type": "pending_analysis",
+            "icon": "📊",
+            "title": f"关注列表待分析：{len(unanalyzed)}只",
+            "desc": f"{', '.join(w['name'] for w in unanalyzed[:3])} 等待分析，点击关注页更新",
+            "action_label": "去分析",
+            "action_url": "/watchlist",
+        })
+
+    # 空仓提示
+    if ratio < 0.1 and portfolio["stock_count"] == 0:
+        items.append({
+            "priority": "low",
+            "type": "empty_position",
+            "icon": "💡",
+            "title": "当前空仓",
+            "desc": "可前往推荐页扫描热点板块买点，或查看关注列表",
+            "action_label": "扫描推荐",
+            "action_url": "/recommend",
+        })
+
+    return items
+
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
