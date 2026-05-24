@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>股票详情 — 交易分析系统</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'PingFang SC', sans-serif; background: #0a0e1a; color: #e2e8f0; }
+  .nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 20px; }
+  .nav-brand { font-size: 18px; font-weight: 700; color: #60a5fa; flex-shrink: 0; }
+  .nav a { color: #94a3b8; text-decoration: none; font-size: 13px; padding: 5px 10px; border-radius: 5px; white-space: nowrap; }
+  .nav a:hover { background: #1f2937; color: #e2e8f0; }
+  .container { max-width: 1300px; margin: 0 auto; padding: 20px; }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+  .stock-title { font-size: 26px; font-weight: 800; }
+  .stock-meta { display: flex; gap: 12px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  .price-big { font-size: 36px; font-weight: 900; }
+  .up { color: #f87171; } .down { color: #34d399; } .neutral { color: #94a3b8; } .warn { color: #f59e0b; }
+  .tag { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .tag-up { background: #451a03; color: #f87171; }
+  .tag-down { background: #14532d; color: #34d399; }
+  .tag-shake { background: #1e3a5f; color: #93c5fd; }
+  .tag-buy { background: #991b1b; color: #fca5a5; }
+  .tag-sell { background: #14532d; color: #86efac; }
+  .tag-neutral { background: #1f2937; color: #94a3b8; }
+  .btn { padding: 7px 16px; border-radius: 7px; border: none; cursor: pointer; font-size: 13px; }
+  .btn-primary { background: #2563eb; color: white; } .btn-primary:hover { background: #1d4ed8; }
+  .btn-sm { background: #1f2937; color: #94a3b8; font-size: 12px; padding: 5px 12px; }
+  .btn-sm:hover { background: #374151; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .card-title { font-size: 14px; font-weight: 600; color: #94a3b8; margin-bottom: 14px; text-transform: uppercase; letter-spacing: .5px; display: flex; justify-content: space-between; }
+  .kline-chart { width: 100%; height: 380px; }
+  .info-block { background: #0f172a; border-left: 3px solid #2563eb; padding: 12px 14px; border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.7; color: #cbd5e1; margin-bottom: 12px; }
+  .info-block.warn-block { border-color: #f59e0b; }
+  .info-block.green-block { border-color: #34d399; }
+  .info-block.red-block { border-color: #f87171; }
+  .price-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+  .price-box { background: #0f172a; border-radius: 8px; padding: 12px; text-align: center; }
+  .price-label { font-size: 11px; color: #6b7280; margin-bottom: 5px; }
+  .price-val { font-size: 18px; font-weight: 700; }
+  .levels-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .level-chip { padding: 4px 10px; border-radius: 4px; font-size: 12px; }
+  .level-support { background: #0f2018; color: #34d399; border: 1px solid #14532d; }
+  .level-resist  { background: #1a0a0a; color: #f87171; border: 1px solid #7f1d1d; }
+  .scenario-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .bull-box { background: #1a0f0f; border: 1px solid #7f1d1d; border-radius: 8px; padding: 12px; }
+  .bear-box { background: #0f1a12; border: 1px solid #14532d; border-radius: 8px; padding: 12px; }
+  .scenario-label { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+  .scenario-body { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+  .news-item { padding: 10px 0; border-bottom: 1px solid #1f2937; display: flex; gap: 10px; }
+  .news-item:last-child { border-bottom: none; }
+  .news-source { font-size: 11px; color: #6b7280; flex-shrink: 0; }
+  .news-content { font-size: 13px; color: #cbd5e1; }
+  .decision-action { font-size: 28px; font-weight: 900; margin-bottom: 8px; }
+  .loading { text-align: center; padding: 60px; color: #6b7280; }
+  .spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #1f2937; border-top: 3px solid #2563eb; border-radius: 50%; animation: spin .8s linear infinite; margin-bottom: 10px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .period-btn { padding: 4px 10px; border-radius: 4px; border: 1px solid #374151; background: transparent; color: #94a3b8; cursor: pointer; font-size: 12px; }
+  .period-btn.active { background: #2563eb; border-color: #2563eb; color: white; }
+  .back-link { color: #6b7280; text-decoration: none; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+  .back-link:hover { color: #94a3b8; }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <span class="nav-brand">📈</span>
+  <a href="/">首页</a>
+  <a href="/report">板块</a>
+  <a href="/recommend">推荐</a>
+  <a href="/watchlist">⭐ 关注</a>
+  <a href="/positions">仓位</a>
+  <a href="/tracker">追踪</a>
+  <a href="/backtest">回测</a>
+</nav>
+
+<div class="container">
+  <div style="margin-bottom:14px">
+    <a class="back-link" onclick="history.back()">← 返回</a>
+  </div>
+
+  <div id="main-content">
+    <div class="loading"><div class="spinner"></div><div>加载中...</div></div>
+  </div>
+</div>
+
+<script>
+const symbol = '{{ symbol }}';
+let chartInstance = null;
+let klineData = null;
+
+async function loadDetail() {
+  // 先显示骨架，并发加载数据
+  const [detailResp, klinesResp] = await Promise.all([
+    fetch(`/api/stock-detail/${symbol}?name=`).then(r => r.json()),
+    fetch(`/api/stock-klines/${symbol}?period=daily&count=120`).then(r => r.json()),
+  ]);
+  klineData = klinesResp;
+  renderDetail(detailResp);
+}
+
+function renderDetail(d) {
+  const trendTag = d.prediction?.trend_direction === '上升趋势' ? 'tag-up' :
+                   d.prediction?.trend_direction === '下降趋势' ? 'tag-down' : 'tag-shake';
+  const posTag = d.prediction?.position_in_trend === '趋势末期' ? 'tag-sell' :
+                 d.prediction?.position_in_trend === '趋势初期' ? 'tag-buy' : 'tag-neutral';
+  const sigTag = d.chan?.signal_type?.includes('买') && !d.chan?.signal_type?.includes('已过') ? 'tag-buy' :
+                 d.chan?.signal_type?.includes('卖') ? 'tag-sell' : 'tag-neutral';
+  const actionCls = {买入:'up',卖出:'down',观察:'neutral',减仓:'warn',回避:'down'}[d.decision?.action] || 'neutral';
+  const chan = d.chan || {};
+  const pred = d.prediction || {};
+  const news = d.news || {};
+  const dec = d.decision || {};
+
+  document.getElementById('main-content').innerHTML = `
+  <!-- 头部 -->
+  <div class="header">
+    <div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="stock-title">${d.name}</div>
+        <div style="font-size:14px;font-family:monospace;color:#6b7280">${symbol}</div>
+      </div>
+      <div class="stock-meta">
+        <span class="tag ${trendTag}">${pred.trend_direction || '-'}</span>
+        <span class="tag ${posTag}">${pred.position_in_trend || '-'}</span>
+        <span class="tag ${sigTag}">${chan.signal_type || '-'}</span>
+        <span style="font-size:12px;color:#6b7280">${d._cached ? '📦 缓存' : '🔄 实时'}</span>
+      </div>
+    </div>
+    <div style="text-align:right">
+      <div class="price-big neutral">¥${d.current_price}</div>
+      <div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn btn-sm" onclick="addWatch()">⭐ 加入关注</button>
+        <button class="btn btn-sm" onclick="loadDetail()">🔄 刷新</button>
+        <button class="btn btn-primary" onclick="window.location='/backtest?symbol=${symbol}'">🔬 回测</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- K线图 -->
+  <div class="card">
+    <div class="card-title">
+      K线图
+      <div style="display:flex;gap:6px">
+        <button class="period-btn active" id="btn-daily" onclick="switchPeriod('daily')">日线</button>
+        <button class="period-btn" id="btn-weekly" onclick="switchPeriod('weekly')">周线</button>
+      </div>
+    </div>
+    <div id="kline-chart" class="kline-chart"></div>
+  </div>
+
+  <!-- 操作建议 + 缠论信号 -->
+  <div class="grid2">
+    <div class="card">
+      <div class="card-title">操作建议</div>
+      <div class="decision-action ${actionCls}">${dec.action || '观察'}</div>
+      <div class="info-block${dec.action==='买入'?'':dec.action==='卖出'||dec.action==='减仓'?' red-block':''}">${dec.reasoning || '暂无建议'}</div>
+      ${dec.entry_price ? `<div class="price-grid">
+        <div class="price-box"><div class="price-label">买入价</div><div class="price-val up">¥${dec.entry_price}</div></div>
+        <div class="price-box"><div class="price-label">止损价</div><div class="price-val down">¥${dec.stop_loss||'-'}</div></div>
+        <div class="price-box"><div class="price-label">目标价</div><div class="price-val up">¥${dec.target_price||'-'}</div></div>
+      </div>` : ''}
+      ${!chan.actionable ? `<div style="background:#292524;border:1px solid #92400e;border-radius:6px;padding:8px;font-size:12px;color:#fcd34d">⚠ ${chan.actionable_note}</div>` : ''}
+    </div>
+    <div class="card">
+      <div class="card-title">缠论信号</div>
+      <div class="info-block">${chan.reason || '-'}</div>
+      <div style="font-size:12px;color:#6b7280;margin-bottom:8px">置信度: ${chan.confidence || '-'} · 可操作: ${chan.actionable ? '✓' : '✗'}</div>
+      <div class="levels-row">
+        ${(pred.key_levels || []).filter(l=>l.type==='支撑').slice(0,4).map(l =>
+          `<span class="level-chip level-support">支撑 ¥${l.price} <span style="opacity:.6">${l.source}</span></span>`
+        ).join('')}
+        ${(pred.key_levels || []).filter(l=>l.type==='压力').slice(0,4).map(l =>
+          `<span class="level-chip level-resist">压力 ¥${l.price} <span style="opacity:.6">${l.source}</span></span>`
+        ).join('')}
+      </div>
+    </div>
+  </div>
+
+  <!-- 走势预测 -->
+  <div class="card">
+    <div class="card-title">走势预测分析</div>
+    <div class="info-block">${pred.current_structure || '-'}</div>
+    <div style="margin-bottom:10px;font-size:13px;color:#94a3b8">${pred.near_term_outlook || ''}</div>
+    <div class="scenario-grid">
+      <div class="bull-box">
+        <div class="scenario-label up">多头情景 · 概率${pred.bull_scenario?.probability || '-'}</div>
+        <div class="scenario-body">
+          ${pred.bull_scenario?.condition || ''}<br>
+          目标: ${pred.bull_scenario?.target_desc || '-'}
+        </div>
+      </div>
+      <div class="bear-box">
+        <div class="scenario-label down">空头情景</div>
+        <div class="scenario-body">
+          ${pred.bear_scenario?.condition || ''}<br>
+          ${pred.bear_scenario?.target_desc || '-'}
+        </div>
+      </div>
+    </div>
+    <div class="info-block green-block">${pred.operation_guide || '-'}</div>
+    <div style="font-size:11px;color:#6b7280">⚠ ${pred.risk_warning || ''}</div>
+  </div>
+
+  <!-- 消息面 -->
+  <div class="card">
+    <div class="card-title">
+      消息面
+      <span style="font-size:12px;font-weight:normal;padding:2px 8px;border-radius:4px;background:${
+        news.sentiment==='利好'?'#991b1b':news.sentiment==='利空'?'#14532d':'#1f2937'
+      };color:${
+        news.sentiment==='利好'?'#fca5a5':news.sentiment==='利空'?'#86efac':'#94a3b8'
+      }">${news.sentiment || '中性'}</span>
+    </div>
+    <div class="info-block">${news.impact || '暂无消息面数据'}</div>
+    ${(news.items || []).slice(0,5).map(n => `
+      <div class="news-item">
+        <span class="news-source">${n.source || ''}</span>
+        <span class="news-content">${n.title || n.content || ''}</span>
+      </div>`).join('')}
+  </div>
+  `;
+
+  // 渲染K线图
+  renderChart(klineData);
+}
+
+function renderChart(data) {
+  if (!data?.dates) return;
+  const el = document.getElementById('kline-chart');
+  if (!el) return;
+  if (chartInstance) chartInstance.dispose();
+  chartInstance = echarts.init(el, 'dark');
+
+  const option = {
+    backgroundColor: '#111827',
+    animation: false,
+    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+    grid: [
+      { top: 16, bottom: 80, left: 60, right: 8 },
+      { top: '72%', bottom: 30, left: 60, right: 8 },
+    ],
+    xAxis: [
+      { type: 'category', data: data.dates, boundaryGap: false, axisLine: { lineStyle: { color: '#374151' } }, axisLabel: { color: '#6b7280', fontSize: 11 }, splitLine: { show: false } },
+      { type: 'category', data: data.dates, gridIndex: 1, axisLabel: { show: false }, splitLine: { show: false }, axisLine: { lineStyle: { color: '#374151' } } },
+    ],
+    yAxis: [
+      { scale: true, splitLine: { lineStyle: { color: '#1f2937' } }, axisLabel: { color: '#6b7280', fontSize: 11 } },
+      { gridIndex: 1, splitLine: { lineStyle: { color: '#1f2937' } }, axisLabel: { color: '#6b7280', fontSize: 10 } },
+    ],
+    dataZoom: [
+      { type: 'inside', xAxisIndex: [0, 1], start: 60, end: 100 },
+      { type: 'slider', xAxisIndex: [0, 1], bottom: 4, height: 20, fillerColor: 'rgba(37,99,235,0.2)', borderColor: '#374151', handleStyle: { color: '#2563eb' }, textStyle: { color: '#6b7280' } },
+    ],
+    series: [
+      {
+        type: 'candlestick', name: '日K',
+        data: data.ohlcv,
+        itemStyle: {
+          color: '#f87171', color0: '#34d399',
+          borderColor: '#f87171', borderColor0: '#34d399',
+        },
+      },
+      {
+        type: 'line', name: 'MA5',
+        data: calcMA(5, data.closes), smooth: true,
+        lineStyle: { width: 1, color: '#f59e0b' }, showSymbol: false,
+      },
+      {
+        type: 'line', name: 'MA20',
+        data: calcMA(20, data.closes), smooth: true,
+        lineStyle: { width: 1, color: '#60a5fa' }, showSymbol: false,
+      },
+      {
+        type: 'bar', name: '成交量', xAxisIndex: 1, yAxisIndex: 1,
+        data: data.volumes.map((v, i) => ({
+          value: v,
+          itemStyle: { color: data.ohlcv[i]?.[1] >= data.ohlcv[i]?.[0] ? '#f87171' : '#34d399' }
+        })),
+      }
+    ]
+  };
+  chartInstance.setOption(option);
+  window.addEventListener('resize', () => chartInstance?.resize());
+}
+
+function calcMA(n, closes) {
+  return closes.map((_, i) => i < n - 1 ? null : +(closes.slice(i-n+1, i+1).reduce((a,b)=>a+b,0)/n).toFixed(3));
+}
+
+async function switchPeriod(period) {
+  document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(`btn-${period}`).classList.add('active');
+  const data = await fetch(`/api/stock-klines/${symbol}?period=${period}&count=120`).then(r => r.json());
+  klineData = data;
+  renderChart(data);
+}
+
+async function addWatch() {
+  const name = document.querySelector('.stock-title')?.textContent || symbol;
+  await fetch(`/api/watchlist?symbol=${symbol}&name=${encodeURIComponent(name)}&market=A`, {method:'POST'});
+  alert(`已添加 ${name} 到关注列表`);
+}
+
+loadDetail();
+</script>
+</body>
+</html>

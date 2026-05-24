@@ -155,7 +155,7 @@ function renderAnalysis(items) {
       <span class="confidence-badge ${confClass(item.confidence)}">置信度: ${item.confidence}</span>
       <div class="card-header">
         <div>
-          <div class="stock-name">${item.name}</div>
+          <div class="stock-name" style="cursor:pointer;color:#60a5fa" onclick="window.location='/stock/${item.symbol}?name=${encodeURIComponent(item.name)}'">${item.name} →</div>
           <div class="stock-meta">
             <span class="market-badge market-${item.market}">${item.market}</span>
             <span style="font-size:12px;font-family:monospace;color:#6b7280">${item.symbol}</span>

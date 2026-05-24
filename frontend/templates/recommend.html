@@ -71,6 +71,7 @@
   <a href="/">首页</a>
   <a href="/report">板块报告</a>
   <a href="/recommend" class="active">买卖点推荐</a>
+  <a href="/watchlist">⭐ 关注</a>
   <a href="/positions">仓位管理</a>
   <a href="/tracker">推荐追踪</a>
   <a href="/backtest">策略回测</a>
@@ -251,7 +252,7 @@ function renderResults(data) {
           <div>${r.weekly_signal} · <span class="${r.weekly_direction==='多'?'up':'down'}">${r.weekly_direction}向</span></div>
         </div>
       </div>
-      <button class="btn-detail" onclick="showDetail('${r.symbol}','${r.name}')">完整分析 →</button>
+      <button class="btn-detail" onclick="window.location='/stock/${r.symbol}?name=${encodeURIComponent(r.name)}'">完整分析 →</button>
     </div>`;
   }).join('');
 }

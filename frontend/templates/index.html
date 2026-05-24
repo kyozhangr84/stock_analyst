@@ -43,6 +43,7 @@
   <a href="/" class="active">首页</a>
   <a href="/report">板块报告</a>
   <a href="/recommend">买卖点推荐</a>
+  <a href="/watchlist">⭐ 关注</a>
   <a href="/positions">仓位管理</a>
   <a href="/tracker">推荐追踪</a>
   <a href="/backtest">策略回测</a>
@@ -139,8 +140,8 @@ async function loadLimitUp() {
     const entry = s.entry_price ? `¥${s.entry_price}` : '-';
     const sl = s.stop_loss ? `<span class="down">¥${s.stop_loss}</span>` : '-';
     const target = s.target_price ? `<span class="up">¥${s.target_price}</span>` : '-';
-    return `<tr>
-      <td style="font-family:monospace">${s.symbol}</td>
+    return `<tr style="cursor:pointer" onclick="window.location='/stock/${s.symbol}?name=${encodeURIComponent(s.name)}'">
+      <td style="font-family:monospace;color:#60a5fa">${s.symbol}</td>
       <td><strong>${s.name}</strong></td>
       <td>${s.limit_time || '-'}</td>
       <td>${s.seal_count || 0}次</td>

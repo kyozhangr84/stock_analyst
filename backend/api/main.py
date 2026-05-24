@@ -73,6 +73,105 @@ async def watchlist_page(request: Request):
     return templates.TemplateResponse(request, "watchlist.html")
 
 
+@app.get("/stock/{symbol}", response_class=HTMLResponse)
+async def stock_detail_page(request: Request, symbol: str):
+    return templates.TemplateResponse(request, "stock_detail.html", {"symbol": symbol})
+
+
+@app.get("/api/stock-klines/{symbol}")
+async def api_stock_klines(symbol: str, period: str = "daily", count: int = 120):
+    """K线数据（供前端图表使用）。"""
+    from backend.data.market_data import get_klines
+    key = f"klines_{symbol}_{period}_{count}"
+    hit = cache.get(key)
+    if hit:
+        return hit
+    df = get_klines(symbol, period=period, count=count)
+    data = {
+        "symbol": symbol,
+        "period": period,
+        "dates": df["date"].dt.strftime("%Y-%m-%d").tolist(),
+        "ohlcv": [[float(r.open), float(r.close), float(r.low), float(r.high)]
+                  for _, r in df.iterrows()],
+        "volumes": df["volume"].tolist(),
+        "closes": df["close"].tolist(),
+    }
+    cache.set(key, data, 900)  # 15分钟缓存
+    return data
+
+
+@app.get("/api/stock-detail/{symbol}")
+async def api_stock_detail(symbol: str, name: str = "", refresh: bool = False):
+    """
+    股票详情全量数据：缠论+预测+消息面。
+    """
+    key = f"stock_detail_{symbol}"
+    if not refresh:
+        hit = cache.get(key)
+        if hit:
+            return {**hit, "_cached": True}
+
+    from backend.data.market_data import get_klines
+    from backend.data.news_data import get_all_news_for_stock, get_eastmoney_news
+    from backend.analysis.chan_analyzer import analyze_stock
+    from backend.analysis.trend_predictor import predict_trend
+    from backend.analysis.ai_analyzer import analyze_news_sentiment, generate_trade_decision
+
+    df_d = get_klines(symbol, "daily", 500)
+    df_w = get_klines(symbol, "weekly", 150)
+
+    # 缠论信号
+    chan = analyze_stock(symbol, df_d)
+
+    # 走势预测
+    pred = predict_trend(symbol, name, df_d, df_w)
+
+    # 消息面
+    news_raw = get_all_news_for_stock(symbol)
+    all_news = news_raw.get("announcements", []) + news_raw.get("em_news", [])
+    news_analysis = analyze_news_sentiment(all_news, symbol, name)
+
+    # 综合决策
+    pos_check = check_can_buy(symbol, 30000)
+    decision = generate_trade_decision(chan, news_analysis, pos_check)
+
+    result = {
+        "symbol": symbol,
+        "name": name or symbol,
+        "current_price": chan.price,
+        "chan": {
+            "signal_type": chan.signal_type,
+            "direction": chan.direction,
+            "reason": chan.reason,
+            "buy_zone": chan.buy_zone,
+            "stop_loss": chan.stop_loss,
+            "target_price": chan.target_price,
+            "actionable": chan.actionable,
+            "actionable_note": chan.actionable_note,
+            "confidence": chan.confidence,
+        },
+        "prediction": {
+            "trend_direction": pred.trend_direction,
+            "position_in_trend": pred.position_in_trend,
+            "current_structure": pred.current_structure,
+            "key_levels": [{"price": l.price, "type": l.level_type,
+                             "source": l.source, "strength": l.strength}
+                           for l in pred.key_levels],
+            "bull_scenario": vars(pred.bull_scenario),
+            "bear_scenario": vars(pred.bear_scenario),
+            "near_term_outlook": pred.near_term_outlook,
+            "operation_guide": pred.operation_guide,
+            "risk_warning": pred.risk_warning,
+            "confidence": pred.confidence,
+        },
+        "news": {**news_analysis, "items": all_news[:8]},
+        "decision": decision,
+        "position_check": pos_check,
+    }
+    cache.set(key, result, cache.TTL_STOCK_ANALYSIS)
+    return result
+
+
 # ─── API接口 ───────────────────────────────────────────────
 
 @app.get("/api/sector-report")
