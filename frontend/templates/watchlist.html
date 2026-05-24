@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>我的关注 — 股票分析系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'PingFang SC', sans-serif; background: #0a0e1a; color: #e2e8f0; }
+  .nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 24px; }
+  .nav-brand { font-size: 18px; font-weight: 700; color: #60a5fa; }
+  .nav a { color: #94a3b8; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; white-space: nowrap; }
+  .nav a:hover, .nav a.active { background: #1f2937; color: #e2e8f0; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+  .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+  h1 { font-size: 20px; flex-shrink: 0; }
+  .btn { padding: 8px 18px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; }
+  .btn-primary { background: #2563eb; color: white; }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; background: #1f2937; color: #94a3b8; cursor: pointer; border: none; border-radius: 4px; }
+  .btn-sm:hover { background: #374151; }
+  input, select { background: #1f2937; border: 1px solid #374151; color: #e2e8f0; padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 18px; }
+  .stock-card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 20px; position: relative; }
+  .stock-card:hover { border-color: #374151; }
+  .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+  .stock-name { font-size: 18px; font-weight: 700; }
+  .stock-meta { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  .market-badge { padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .market-A { background: #1e3a5f; color: #93c5fd; }
+  .market-HK { background: #44337a; color: #d8b4fe; }
+  .price-block { text-align: right; }
+  .price-val { font-size: 22px; font-weight: 800; }
+  .price-pct { font-size: 13px; margin-top: 2px; }
+  .up { color: #f87171; } .down { color: #34d399; } .neutral { color: #94a3b8; }
+  .structure-box { background: #0f172a; border-left: 3px solid #374151; padding: 10px 12px; border-radius: 0 6px 6px 0; font-size: 12px; color: #6b7280; margin-bottom: 12px; }
+  .trend-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tag { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .tag-up { background: #451a03; color: #f87171; }
+  .tag-down { background: #14532d; color: #34d399; }
+  .tag-shake { background: #1e3a5f; color: #93c5fd; }
+  .tag-early { background: #1f2937; color: #9ca3af; }
+  .tag-mid { background: #292524; color: #d4a574; }
+  .tag-late { background: #7f1d1d; color: #fca5a5; }
+  .scenarios { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .scenario-box { border-radius: 8px; padding: 10px 12px; }
+  .bull-box { background: #1a0f0f; border: 1px solid #7f1d1d; }
+  .bear-box { background: #0f1a12; border: 1px solid #14532d; }
+  .scenario-label { font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+  .scenario-body { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+  .operation-box { background: #1a2234; border-left: 3px solid #2563eb; padding: 10px 12px; border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.6; color: #cbd5e1; margin-bottom: 10px; }
+  .levels-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .level-chip { padding: 3px 8px; border-radius: 4px; font-size: 11px; }
+  .level-support { background: #0f2018; color: #34d399; border: 1px solid #14532d; }
+  .level-resist  { background: #1a0a0a; color: #f87171; border: 1px solid #7f1d1d; }
+  .risk-box { font-size: 11px; color: #6b7280; margin-top: 8px; }
+  .confidence-badge { position: absolute; top: 14px; right: 14px; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .conf-high { background: #14532d; color: #86efac; }
+  .conf-mid  { background: #292524; color: #d4a574; }
+  .conf-low  { background: #374151; color: #9ca3af; }
+  .loading-card { display: flex; align-items: center; gap: 12px; background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 20px; }
+  .spinner { width: 20px; height: 20px; border: 2px solid #1f2937; border-top: 2px solid #2563eb; border-radius: 50%; animation: spin .8s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .add-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .add-form input { width: 120px; }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <span class="nav-brand">📈 交易分析系统</span>
+  <a href="/">首页</a>
+  <a href="/report">板块</a>
+  <a href="/recommend">推荐</a>
+  <a href="/watchlist" class="active">⭐ 关注</a>
+  <a href="/positions">仓位</a>
+  <a href="/tracker">追踪</a>
+  <a href="/backtest">回测</a>
+</nav>
+
+<div class="container">
+  <div class="toolbar">
+    <h1>⭐ 我的关注</h1>
+    <button class="btn btn-primary" id="btn-analyze" onclick="loadAnalysis()">分析全部</button>
+    <button class="btn" style="background:#1f2937;color:#94a3b8" onclick="loadAnalysis(true)">强制刷新</button>
+    <span id="status" style="font-size:13px;color:#6b7280"></span>
+  </div>
+
+  <!-- 添加关注 -->
+  <div style="background:#111827;border:1px solid #1f2937;border-radius:10px;padding:14px 18px;margin-bottom:20px">
+    <div style="font-size:13px;color:#6b7280;margin-bottom:10px">添加关注</div>
+    <div class="add-form">
+      <input id="add-symbol" placeholder="代码 如002594" style="width:130px">
+      <input id="add-name" placeholder="名称 如比亚迪" style="width:120px">
+      <select id="add-market" style="width:90px">
+        <option value="A">A股</option>
+        <option value="HK">港股</option>
+      </select>
+      <input id="add-note" placeholder="备注（可选）" style="width:150px">
+      <button class="btn btn-primary" onclick="addStock()" style="padding:8px 16px">添加</button>
+    </div>
+  </div>
+
+  <div id="cards" class="cards"></div>
+</div>
+
+<script>
+async function loadAnalysis(force = false) {
+  document.getElementById('btn-analyze').disabled = true;
+  document.getElementById('status').textContent = '分析中（从缓存加载约1秒，首次分析约10-30秒）...';
+  document.getElementById('cards').innerHTML = '';
+
+  // 先显示骨架
+  const watchResp = await fetch('/api/watchlist').then(r => r.json());
+  const stocks = watchResp.stocks || [];
+  document.getElementById('cards').innerHTML = stocks.map(s =>
+    `<div class="loading-card"><div class="spinner"></div><div><strong>${s.name}(${s.symbol})</strong> 分析中...</div></div>`
+  ).join('');
+
+  try {
+    const url = force ? '/api/watchlist/analysis?refresh=true' : '/api/watchlist/analysis';
+    const data = await fetch(url).then(r => r.json());
+    renderAnalysis(data.analysis || []);
+    document.getElementById('status').textContent = `完成 ${data.count}只`;
+  } catch(e) {
+    document.getElementById('status').textContent = '失败: ' + e.message;
+  }
+  document.getElementById('btn-analyze').disabled = false;
+}
+
+function renderAnalysis(items) {
+  const trendClass = d =>
+    d === '上升趋势' ? 'tag-up' : d === '下降趋势' ? 'tag-down' : 'tag-shake';
+  const posClass = p =>
+    p === '趋势初期' ? 'tag-early' : p === '趋势末期' ? 'tag-late' : 'tag-mid';
+  const confClass = c =>
+    c === '高' ? 'conf-high' : c === '中' ? 'conf-mid' : 'conf-low';
+
+  document.getElementById('cards').innerHTML = items.map(item => {
+    if (item.error) return `
+      <div class="stock-card">
+        <div class="card-header">
+          <div><div class="stock-name">${item.name}</div>
+            <div class="stock-meta"><span class="market-badge market-${item.market}">${item.market}</span></div>
+          </div>
+        </div>
+        <div style="color:#f87171;font-size:13px">分析失败: ${item.error}</div>
+      </div>`;
+
+    const bullProb = item.bull_scenario?.probability || '中';
+    const levels = item.key_levels || [];
+    const supports = levels.filter(l => l.type === '支撑').slice(0, 3);
+    const resists  = levels.filter(l => l.type === '压力').slice(0, 3);
+
+    return `
+    <div class="stock-card">
+      <span class="confidence-badge ${confClass(item.confidence)}">置信度: ${item.confidence}</span>
+      <div class="card-header">
+        <div>
+          <div class="stock-name">${item.name}</div>
+          <div class="stock-meta">
+            <span class="market-badge market-${item.market}">${item.market}</span>
+            <span style="font-size:12px;font-family:monospace;color:#6b7280">${item.symbol}</span>
+          </div>
+        </div>
+        <div class="price-block">
+          <div class="price-val neutral">¥${item.current_price}</div>
+        </div>
+      </div>
+
+      <div class="trend-row">
+        <span class="tag ${trendClass(item.trend_direction)}">${item.trend_direction}</span>
+        <span class="tag ${posClass(item.position_in_trend)}">${item.position_in_trend}</span>
+      </div>
+
+      <div class="structure-box">${item.current_structure}</div>
+
+      <!-- 关键价位 -->
+      ${levels.length ? `<div class="levels-row">
+        ${supports.map(l => `<span class="level-chip level-support">支撑 ¥${l.price}<span style="opacity:.6"> ${l.source}</span></span>`).join('')}
+        ${resists.map(l => `<span class="level-chip level-resist">压力 ¥${l.price}<span style="opacity:.6"> ${l.source}</span></span>`).join('')}
+      </div>` : ''}
+
+      <!-- 多空情景 -->
+      <div class="scenarios">
+        <div class="scenario-box bull-box">
+          <div class="scenario-label up">多头情景 · 概率${item.bull_scenario?.probability}</div>
+          <div class="scenario-body">${item.bull_scenario?.condition}<br>目标: ${item.bull_scenario?.target_desc}</div>
+        </div>
+        <div class="scenario-box bear-box">
+          <div class="scenario-label down">空头情景</div>
+          <div class="scenario-body">${item.bear_scenario?.condition}<br>${item.bear_scenario?.target_desc}</div>
+        </div>
+      </div>
+
+      <!-- 近期展望 -->
+      <div style="font-size:13px;color:#94a3b8;margin-bottom:10px">${item.near_term_outlook}</div>
+
+      <!-- 操作指引 -->
+      <div class="operation-box">${item.operation_guide}</div>
+
+      <div class="risk-box">⚠ ${item.risk_warning}</div>
+
+      <div style="margin-top:10px;display:flex;gap:6px">
+        <button class="btn-sm" onclick="refreshOne('${item.symbol}','${item.name}')">刷新分析</button>
+        <button class="btn-sm" onclick="removeStock('${item.symbol}','${item.name}')" style="color:#f87171">移除关注</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function refreshOne(symbol, name) {
+  const url = `/api/watchlist/trend/${symbol}?name=${encodeURIComponent(name)}&refresh=true`;
+  const data = await fetch(url).then(r => r.json());
+  // 重新渲染这一张卡片
+  renderAnalysis([data]);
+}
+
+async function addStock() {
+  const symbol = document.getElementById('add-symbol').value.trim();
+  const name   = document.getElementById('add-name').value.trim();
+  const market = document.getElementById('add-market').value;
+  const note   = document.getElementById('add-note').value.trim();
+  if (!symbol || !name) { alert('代码和名称必填'); return; }
+  await fetch(`/api/watchlist?symbol=${symbol}&name=${encodeURIComponent(name)}&market=${market}&note=${encodeURIComponent(note)}`, {method:'POST'});
+  document.getElementById('add-symbol').value = '';
+  document.getElementById('add-name').value = '';
+  alert(`已添加 ${name}，点击"分析全部"更新`);
+}
+
+async function removeStock(symbol, name) {
+  if (!confirm(`移除 ${name}（${symbol}）？`)) return;
+  await fetch(`/api/watchlist/${symbol}`, {method:'DELETE'});
+  loadAnalysis();
+}
+
+// 页面加载时自动分析
+loadAnalysis();
+</script>
+</body>
+</html>

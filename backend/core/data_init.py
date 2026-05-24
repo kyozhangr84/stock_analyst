@@ -99,9 +99,34 @@ def _download_watchlist():
     from backend.data.kline_cache import (
         download_history_baostock, incremental_update, get_latest_date
     )
+    from backend.core.watchlist import get_watchlist
 
-    # 1. 关注列表
-    stocks = list(WATCHLIST)
+    # 1. 【优先】用户关注列表（含港股）
+    user_watchlist = get_watchlist()
+    priority_stocks = [(w["symbol"], w["name"], w["market"]) for w in user_watchlist]
+
+    # 先下载关注列表
+    _update_status("history_download", "running",
+                   total=len(priority_stocks), finished=0,
+                   message=f"优先下载关注列表{len(priority_stocks)}只...")
+    for i, (code, name, market) in enumerate(priority_stocks):
+        try:
+            if market == "HK":
+                from backend.data.hk_data import download_hk_history_to_cache
+                n_d = download_hk_history_to_cache(code, years=3, period="daily")
+                n_w = download_hk_history_to_cache(code, years=3, period="weekly")
+            else:
+                n_d = download_history_baostock(code, years=3, period="daily")
+                n_w = download_history_baostock(code, years=3, period="weekly")
+            _update_status("history_download", "running",
+                           total=len(priority_stocks), finished=i+1,
+                           message=f"[关注] {name}({code}) ✓ {n_d}日+{n_w}周")
+        except Exception as e:
+            logger.warning(f"关注列表下载失败 {code}: {e}")
+        time.sleep(0.5)
+
+    # 2. 默认关注列表（WATCHLIST常量，A股）
+    stocks = [(s, n, "A") for s, n in WATCHLIST if s not in {p[0] for p in priority_stocks}]
 
     # 2. 补充今日涨停板热股
     try:
@@ -111,8 +136,8 @@ def _download_watchlist():
         for _, row in zt_df.head(20).iterrows():
             code = str(row.get("代码", ""))
             name = str(row.get("名称", ""))
-            if code and (code, name) not in stocks:
-                stocks.append((code, name))
+            if code and code not in {s[0] for s in stocks}:
+                stocks.append((code, name, "A"))
     except Exception:
         pass
 
@@ -121,9 +146,21 @@ def _download_watchlist():
                    message=f"开始下载{total}只股票历史数据")
 
     success = 0
-    for i, (code, name) in enumerate(stocks):
+    for i, (code, name, market) in enumerate(stocks):
         try:
-            # 有数据则只增量
+            if market == "HK":
+                # 港股走AkShare，不支持baostock
+                from backend.data.hk_data import download_hk_history_to_cache
+                n_d = download_hk_history_to_cache(code, years=3, period="daily")
+                n_w = download_hk_history_to_cache(code, years=3, period="weekly")
+                success += 1
+                _update_status("history_download", "running",
+                               total=total, finished=i+1,
+                               message=f"[{i+1}/{total}] {name}({code}) ✓ HK {n_d}日+{n_w}周")
+                time.sleep(0.5)
+                continue
+
+            # A股：有数据则只增量
             latest = get_latest_date(code, "daily")
             if latest:
                 n = incremental_update(code, "daily")

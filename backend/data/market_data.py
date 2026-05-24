@@ -71,11 +71,19 @@ def get_klines(symbol: str, period: str = "daily", count: int = 500) -> pd.DataF
     period: daily/weekly/monthly/60/30/15/5
     返回标准列: date, open, high, low, close, volume
     """
-    # 日/周线走缓存层
+    # 日/周线走缓存层（A股+港股）
     if period in ("daily", "weekly"):
         try:
             from backend.data.kline_cache import get_klines_smart
             return get_klines_smart(symbol, period, count)
+        except Exception:
+            pass
+
+    # 港股兜底：直接AkShare
+    if len(symbol) <= 5 and symbol.isdigit() and (len(symbol) == 5 or int(symbol) < 1000):
+        try:
+            from backend.data.hk_data import get_hk_klines
+            return get_hk_klines(symbol, period, count)
         except Exception:
             pass
     period_map = {"daily": "daily", "weekly": "weekly", "monthly": "monthly",

@@ -18,6 +18,8 @@ from backend.core.scheduler import start_scheduler, stop_scheduler
 from backend.analysis.backtester import backtest_symbol, batch_backtest
 from backend.trading.broker_interface import get_broker
 from backend.core import cache
+from backend.core.watchlist import get_watchlist, add_to_watchlist, remove_from_watchlist
+from backend.analysis.trend_predictor import predict_trend
 from backend.core.config import HOST, PORT
 
 
@@ -64,6 +66,11 @@ async def recommend_page(request: Request):
 @app.get("/tracker", response_class=HTMLResponse)
 async def tracker_page(request: Request):
     return templates.TemplateResponse(request, "tracker.html")
+
+
+@app.get("/watchlist", response_class=HTMLResponse)
+async def watchlist_page(request: Request):
+    return templates.TemplateResponse(request, "watchlist.html")
 
 
 # ─── API接口 ───────────────────────────────────────────────
@@ -170,6 +177,112 @@ async def api_stock_analysis(symbol: str):
         "decision": decision,
         "position_check": position_check,
     }
+
+
+@app.get("/api/watchlist")
+async def api_watchlist():
+    """获取关注列表。"""
+    return {"stocks": get_watchlist()}
+
+
+@app.post("/api/watchlist")
+async def api_watchlist_add(symbol: str, name: str, market: str = "A", note: str = ""):
+    """添加关注。"""
+    add_to_watchlist(symbol, name, market, note)
+    return {"status": "ok", "message": f"已添加 {name}({symbol})"}
+
+
+@app.delete("/api/watchlist/{symbol}")
+async def api_watchlist_remove(symbol: str):
+    """移除关注。"""
+    remove_from_watchlist(symbol)
+    return {"status": "ok"}
+
+
+@app.get("/api/watchlist/analysis")
+async def api_watchlist_analysis(refresh: bool = False):
+    """
+    关注列表批量分析（缠论+走势预测）。
+    每只股票缓存2小时。
+    """
+    stocks = get_watchlist()
+    results = []
+    for s in stocks:
+        sym, name = s["symbol"], s["name"]
+        key = f"watch_analysis_{sym}"
+        if not refresh:
+            hit = cache.get(key)
+            if hit:
+                results.append(hit)
+                continue
+        try:
+            from backend.data.market_data import get_klines
+            df_d = get_klines(sym, "daily", 500)
+            df_w = get_klines(sym, "weekly", 150)
+            pred = predict_trend(sym, name, df_d, df_w)
+            item = {
+                "symbol": sym, "name": name, "market": s["market"],
+                "current_price": pred.current_price,
+                "trend_direction": pred.trend_direction,
+                "position_in_trend": pred.position_in_trend,
+                "current_structure": pred.current_structure,
+                "key_levels": [{"price": l.price, "type": l.level_type,
+                                 "source": l.source, "strength": l.strength}
+                                for l in pred.key_levels],
+                "bull_scenario": {
+                    "condition": pred.bull_scenario.condition,
+                    "target": pred.bull_scenario.target,
+                    "target_desc": pred.bull_scenario.target_desc,
+                    "probability": pred.bull_scenario.probability,
+                },
+                "bear_scenario": {
+                    "condition": pred.bear_scenario.condition,
+                    "target": pred.bear_scenario.target,
+                    "target_desc": pred.bear_scenario.target_desc,
+                    "probability": pred.bear_scenario.probability,
+                },
+                "near_term_outlook": pred.near_term_outlook,
+                "operation_guide": pred.operation_guide,
+                "risk_warning": pred.risk_warning,
+                "confidence": pred.confidence,
+            }
+            cache.set(key, item, 7200)
+            results.append(item)
+        except Exception as e:
+            results.append({"symbol": sym, "name": name, "market": s["market"],
+                             "error": str(e)})
+    return {"analysis": results, "count": len(results)}
+
+
+@app.get("/api/watchlist/trend/{symbol}")
+async def api_watchlist_trend(symbol: str, name: str = "", refresh: bool = False):
+    """单股走势预测详情。"""
+    from dataclasses import asdict
+    key = f"watch_analysis_{symbol}"
+    if not refresh:
+        hit = cache.get(key)
+        if hit:
+            return {**hit, "_cached": True}
+    from backend.data.market_data import get_klines
+    df_d = get_klines(symbol, "daily", 500)
+    df_w = get_klines(symbol, "weekly", 150)
+    pred = predict_trend(symbol, name, df_d, df_w)
+    result = {
+        "symbol": symbol, "name": name,
+        "current_price": pred.current_price,
+        "trend_direction": pred.trend_direction,
+        "position_in_trend": pred.position_in_trend,
+        "current_structure": pred.current_structure,
+        "key_levels": [vars(l) for l in pred.key_levels],
+        "bull_scenario": vars(pred.bull_scenario),
+        "bear_scenario": vars(pred.bear_scenario),
+        "near_term_outlook": pred.near_term_outlook,
+        "operation_guide": pred.operation_guide,
+        "risk_warning": pred.risk_warning,
+        "confidence": pred.confidence,
+    }
+    cache.set(key, result, 7200)
+    return result
 
 
 @app.get("/api/tracker/stats")

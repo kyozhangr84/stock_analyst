@@ -198,16 +198,32 @@ def incremental_update(symbol: str, period: str = "daily") -> int:
 
 # ─── 智能获取：缓存优先 ──────────────────────────────────────
 
+def _is_hk(symbol: str) -> bool:
+    """判断是否港股代码（纯数字5位或以0开头4-5位不在A股范围）。"""
+    # 港股代码: 5位纯数字，或4位以0开头且不在A股范围
+    s = symbol.strip()
+    if len(s) == 5 and s.isdigit():
+        return True
+    if len(s) == 4 and s.isdigit() and int(s) < 10000:
+        return True
+    # 常见港股4位
+    return False
+
+
 def get_klines_smart(symbol: str, period: str = "daily",
                      count: int = 500) -> pd.DataFrame:
     """
-    智能获取K线：
+    智能获取K线（A股+港股）：
     1. 检查本地缓存
-    2. 缓存不足 → baostock全量下载
-    3. 缓存有数据但有缺口 → 增量更新
+    2. 缓存不足 → baostock(A股) / AkShare(港股) 全量下载
+    3. 缓存有数据 → 增量更新
     4. 返回最新count根
     """
-    # 尝试增量更新（不耗时的日期检查）
+    # 港股走独立下载路径
+    if _is_hk(symbol):
+        return _get_hk_smart(symbol, period, count)
+
+    # A股：增量更新
     try:
         incremental_update(symbol, period)
     except Exception:
@@ -229,3 +245,33 @@ def get_klines_smart(symbol: str, period: str = "daily",
     # 终极兜底：实时拉取
     from backend.data.market_data import get_klines
     return get_klines(symbol, period, count)
+
+
+def _get_hk_smart(symbol: str, period: str, count: int) -> pd.DataFrame:
+    """港股缓存路径。"""
+    from backend.data.hk_data import download_hk_history_to_cache
+
+    # 增量更新
+    try:
+        latest = get_latest_date(symbol, period)
+        if latest:
+            import datetime as _dt
+            if (_dt.date.today() - _dt.date.fromisoformat(latest)).days > 1:
+                download_hk_history_to_cache(symbol, years=3, period=period)
+    except Exception:
+        pass
+
+    df = get_cached_klines(symbol, period, count)
+    if df is not None and len(df) >= 30:
+        return df
+
+    # 全量下载
+    logger.info(f"港股缓存不足，下载 {symbol}")
+    download_hk_history_to_cache(symbol, years=3, period=period)
+    df = get_cached_klines(symbol, period, count)
+    if df is not None:
+        return df
+
+    # 兜底：直接返回不缓存
+    from backend.data.hk_data import get_hk_klines
+    return get_hk_klines(symbol, period, count)
