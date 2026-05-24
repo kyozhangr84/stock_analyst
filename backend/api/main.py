@@ -17,14 +17,19 @@ from backend.core.tracker import get_stats, get_pending_recommendations, update_
 from backend.core.scheduler import start_scheduler, stop_scheduler
 from backend.analysis.backtester import backtest_symbol, batch_backtest
 from backend.trading.broker_interface import get_broker
+from backend.core import cache
 from backend.core.config import HOST, PORT
 
 
 @asynccontextmanager
 async def lifespan(application):
     from backend.core.database import init_db
+    from backend.core.data_init import startup_data_init
+    from backend.core.precompute import startup_precompute
     init_db()
     start_scheduler()
+    startup_data_init()   # 后台检查并下载历史数据
+    startup_precompute()  # 后台预计算慢接口
     yield
     stop_scheduler()
 
@@ -64,15 +69,40 @@ async def tracker_page(request: Request):
 # ─── API接口 ───────────────────────────────────────────────
 
 @app.get("/api/sector-report")
-async def api_sector_report():
-    """板块涨跌报告（每日）。"""
-    return generate_sector_report()
+async def api_sector_report(refresh: bool = False):
+    """板块涨跌报告（每日）。refresh=true强制重算。"""
+    key = "sector_report"
+    if not refresh:
+        hit = cache.get(key)
+        if hit:
+            return {**hit, "_cached": True}
+    from backend.data.market_data import get_sector_rank
+    from backend.analysis.ai_analyzer import summarize_daily_sectors
+    sector_data = get_sector_rank(top_n=10)
+    ai_summary = summarize_daily_sectors(sector_data)
+    result = {
+        "date": sector_data["date"],
+        "generated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "top_gain": sector_data["top_gain"],
+        "top_loss": sector_data["top_loss"],
+        "ai_summary": ai_summary,
+    }
+    cache.set(key, result, cache.TTL_SECTOR_REPORT)
+    return result
 
 
 @app.get("/api/limit-up")
-async def api_limit_up():
-    """涨停股分析。"""
-    return {"stocks": analyze_limit_up_stocks(), "generated_at": datetime.datetime.now().isoformat()}
+async def api_limit_up(refresh: bool = False):
+    """涨停股分析。refresh=true强制重算。"""
+    key = "limit_up"
+    if not refresh:
+        hit = cache.get(key)
+        if hit:
+            return {**hit, "_cached": True}
+    stocks = analyze_limit_up_stocks()
+    result = {"stocks": stocks, "generated_at": datetime.datetime.now().isoformat()}
+    cache.set(key, result, cache.TTL_LIMIT_UP)
+    return result
 
 
 @app.get("/api/portfolio")
@@ -162,30 +192,46 @@ async def api_tracker_update(symbol: str, date: str, exit_price: float, result: 
 
 
 @app.get("/api/recommend")
-async def api_recommend(top_sectors: int = 3):
+async def api_recommend(top_sectors: int = 3, refresh: bool = False):
     """
-    每日推荐扫描（Phase 2核心接口）。
-    扫描热点板块龙头，返回双周期共振买点。
-    警告：扫描耗时约60-120秒，建议非高峰时段调用。
+    每日推荐扫描（最重接口，约60-120秒）。
+    有缓存时直接返回，refresh=true强制重算。
     """
-    return daily_recommendation_scan(top_sectors=top_sectors)
+    key = f"recommend_{top_sectors}"
+    if not refresh:
+        hit = cache.get(key)
+        if hit:
+            return {**hit, "_cached": True}
+    result = daily_recommendation_scan(top_sectors=top_sectors)
+    cache.set(key, result, cache.TTL_RECOMMEND)
+    return result
 
 
 @app.get("/api/hot-sectors")
-async def api_hot_sectors():
-    """热点板块快览（含龙头股列表，无缠论分析，快速接口）。"""
-    return get_hot_sector_analysis()
+async def api_hot_sectors(refresh: bool = False):
+    """热点板块快览。"""
+    key = "hot_sectors"
+    if not refresh:
+        hit = cache.get(key)
+        if hit:
+            return {**hit, "_cached": True}
+    result = get_hot_sector_analysis()
+    cache.set(key, result, cache.TTL_HOT_SECTORS)
+    return result
 
 
 @app.get("/api/stock-analysis-full/{symbol}")
-async def api_stock_analysis_full(symbol: str, name: str = ""):
-    """
-    单股完整分析：日线+周线双周期缠论+消息面+决策。
-    """
+async def api_stock_analysis_full(symbol: str, name: str = "", refresh: bool = False):
+    """单股完整分析：日线+周线双周期缠论+消息面+决策。缓存15分钟。"""
+    key = f"stock_full_{symbol}"
+    if not refresh:
+        hit = cache.get(key)
+        if hit:
+            return {**hit, "_cached": True}
+
     from backend.data.news_data import get_all_news_for_stock
     from backend.analysis.ai_analyzer import analyze_news_sentiment, generate_trade_decision
 
-    # 多周期缠论
     mf = analyze_multi_timeframe(symbol, name)
 
     # 消息面
@@ -198,7 +244,7 @@ async def api_stock_analysis_full(symbol: str, name: str = ""):
     position_check = check_can_buy(symbol, amount_est)
     decision = generate_trade_decision(mf.daily, news_analysis, position_check)
 
-    return {
+    result = {
         "symbol": symbol,
         "name": name,
         "multi_timeframe": {
@@ -225,6 +271,34 @@ async def api_stock_analysis_full(symbol: str, name: str = ""):
         "decision": decision,
         "position_check": position_check,
     }
+    cache.set(key, result, cache.TTL_STOCK_ANALYSIS)
+    return result
+
+
+# ─── 数据状态 ─────────────────────────────────────────────────
+
+@app.get("/api/data-status")
+async def api_data_status():
+    """K线缓存和数据初始化进度。"""
+    from backend.core.data_init import get_data_status
+    return get_data_status()
+
+
+@app.get("/api/cache-stats")
+async def api_cache_stats():
+    """API缓存统计。"""
+    return cache.cache_stats()
+
+
+@app.post("/api/cache/invalidate")
+async def api_cache_invalidate(prefix: str = ""):
+    """强制清除缓存（调试用）。"""
+    if prefix:
+        cache.invalidate_prefix(prefix)
+    else:
+        for k in ["sector_report", "limit_up", "hot_sectors", "recommend_3"]:
+            cache.invalidate(k)
+    return {"status": "ok", "message": f"缓存已清除（prefix={prefix or 'all'}）"}
 
 
 # ─── 回测 ──────────────────────────────────────────────────

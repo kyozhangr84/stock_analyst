@@ -73,6 +73,23 @@ def job_afternoon_scan():
         logger.error(f"收盘扫描任务失败: {e}")
 
 
+def job_daily_data_refresh():
+    """15:15 — 收盘后增量更新K线 + 清除API缓存，让下次请求拿到新数据。"""
+    if not _is_trade_day():
+        return
+    try:
+        from backend.core.data_init import _daily_incremental_update
+        from backend.core import cache
+        _daily_incremental_update()
+        # 清除今日相关缓存，触发重算
+        for k in ["sector_report", "limit_up", "hot_sectors"]:
+            cache.invalidate(k)
+        cache.invalidate_prefix("stock_full_")
+        logger.info("K线增量更新完成，API缓存已清除")
+    except Exception as e:
+        logger.error(f"K线增量更新失败: {e}")
+
+
 def job_stop_loss_check():
     """盘中止损检查 — 每小时整点（10:00-15:00）。"""
     if not _is_trade_day():
@@ -124,11 +141,13 @@ def start_scheduler():
     _scheduler.add_job(job_morning_report, CronTrigger(hour=9, minute=15, day_of_week="mon-fri"), id="morning_report")
     # 15:10 收盘扫描
     _scheduler.add_job(job_afternoon_scan, CronTrigger(hour=15, minute=10, day_of_week="mon-fri"), id="afternoon_scan")
+    # 15:15 增量更新K线缓存 + 清除旧API缓存
+    _scheduler.add_job(job_daily_data_refresh, CronTrigger(hour=15, minute=15, day_of_week="mon-fri"), id="daily_data_refresh")
     # 10:00-14:00 每小时止损检查
     _scheduler.add_job(job_stop_loss_check, CronTrigger(hour="10-14", minute=0, day_of_week="mon-fri"), id="stop_loss_check")
 
     _scheduler.start()
-    logger.info("调度器已启动：早报09:15 | 收盘扫描15:10 | 止损检查10-14点整")
+    logger.info("调度器已启动：早报09:15 | 收盘扫描15:10 | K线更新15:15 | 止损检查10-14点整")
     return _scheduler
 
 
