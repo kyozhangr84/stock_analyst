@@ -747,6 +747,13 @@ async def api_broker_sell(symbol: str, shares: int, price: float = 0):
     return asdict(order)
 
 
+@app.get("/api/market-status")
+async def api_market_status():
+    """A股市场状态：开市/休市/午休，价格说明，数据刷新建议。"""
+    from backend.core.market_hours import get_market_status
+    return get_market_status()
+
+
 # ─── 系统健康 ─────────────────────────────────────────────
 
 @app.get("/api/health")

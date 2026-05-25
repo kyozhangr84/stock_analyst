@@ -165,29 +165,65 @@
 </div>
 
 <script>
-// ── 并行加载仪表盘数据 ─────────────────────────────────────
-async function loadDashboard(force = false) {
-  document.getElementById('loading-bar').style.display = 'block';
-  if (force) ClientCache.del('dashboard_ui');
-
-  // 并行请求三个接口
-  const [dash, hotSectors] = await Promise.all([
-    cachedFetch('/api/dashboard', 'dashboard_ui', TTL.portfolio),
-    cachedFetch('/api/hot-sectors', 'hotSectors', TTL.hotSectors),
-  ]);
-
-  renderStatus(dash.portfolio);
-  renderActionItems(dash.action_items || []);
-  renderWatchSignals(dash.watch_signals || []);
-  renderSectors(hotSectors.top_sectors || []);
-
+// ── 即时渲染 + 后台刷新 ──────────────────────────────────────
+// 模式：SYNC读缓存立即展示 → ASYNC后台刷新更新数据
+function loadDashboard(force = false) {
   const d = new Date();
   document.getElementById('page-date').textContent =
     `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 操作中心`;
-  document.getElementById('page-subtitle').textContent =
-    `更新于 ${dash.generated_at}${dash._cached ? ' (缓存)' : ''}`;
 
-  document.getElementById('loading-bar').style.display = 'none';
+  if (!force) {
+    // SYNC: 立即读缓存，零等待渲染
+    const cached = ClientCache.get('dashboard_ui');
+    const cachedSectors = ClientCache.get('hotSectors');
+    if (cached) {
+      renderStatus(cached.portfolio);
+      renderActionItems(cached.action_items || []);
+      renderWatchSignals(cached.watch_signals || []);
+      document.getElementById('page-subtitle').textContent =
+        `缓存数据 ${cached.generated_at} · 后台刷新中...`;
+    }
+    if (cachedSectors) renderSectors(cachedSectors.top_sectors || []);
+
+    if (cached || cachedSectors) {
+      // 后台静默刷新（不阻塞展示）
+      _refreshDashboard(false);
+      return;
+    }
+    // 无缓存：显示骨架屏
+    _showSkeletons();
+  } else {
+    ClientCache.del('dashboard_ui');
+    _showSkeletons();
+  }
+  _refreshDashboard(true);
+}
+
+function _showSkeletons() {
+  document.getElementById('action-list').innerHTML = skeleton(3);
+  document.getElementById('watch-list').innerHTML = skeleton(4);
+  document.getElementById('sector-list').innerHTML = skeleton(3);
+}
+
+async function _refreshDashboard(updateSubtitle = true) {
+  try {
+    const [dash, hotSectors] = await Promise.all([
+      fetch('/api/dashboard').then(r => r.json()),
+      fetch('/api/hot-sectors').then(r => r.json()),
+    ]);
+    ClientCache.set('dashboard_ui', dash, TTL.portfolio);
+    ClientCache.set('hotSectors', hotSectors, TTL.hotSectors);
+    renderStatus(dash.portfolio);
+    renderActionItems(dash.action_items || []);
+    renderWatchSignals(dash.watch_signals || []);
+    renderSectors(hotSectors.top_sectors || []);
+    if (updateSubtitle)
+      document.getElementById('page-subtitle').textContent = `更新于 ${dash.generated_at}`;
+    else
+      document.getElementById('page-subtitle').textContent = `已刷新 ${dash.generated_at}`;
+  } catch(e) {
+    console.warn('后台刷新失败:', e);
+  }
 }
 
 function renderStatus(p) {
@@ -198,7 +234,8 @@ function renderStatus(p) {
   rEl.className = 'stat-val ' + (r >= 50 ? 'up' : r >= 30 ? 'warn' : 'down');
   document.getElementById('s-count').textContent = p.stock_count + ' / 4只';
   document.getElementById('s-cash').textContent = fmtWan(p.cash);
-  document.getElementById('s-cost').textContent = fmtWan(p.total_cost);
+  // market_value：有持仓实时价则显示市值，否则显示成本（无实时价时相同）
+  document.getElementById('s-cost').textContent = fmtWan(p.market_value ?? p.total_cost);
 }
 
 function renderActionItems(items) {
@@ -228,7 +265,7 @@ function renderWatchSignals(signals) {
   el.innerHTML = signals.map(w => {
     const pillCls = w.signal?.includes('买') && !w.signal?.includes('已过') ? 'pill-buy'
                   : w.signal?.includes('卖') ? 'pill-sell'
-                  : w.signal === '待分析' ? 'pill-warn'
+                  : w.signal === '未分析' || w.signal === '待分析' ? 'pill-warn'
                   : 'pill-none';
     return `<div class="watch-row" onclick="goDetail('${w.symbol}', '${w.name}')">
       <div>

@@ -225,18 +225,17 @@ def _build_scenarios(c_d, c_w, price: float,
     bull_prob = "高" if len(c_d.bi_list) >= 5 and c_d.bi_list[-1].direction.value == "向下" else "中"
     bull = ScenarioAnalysis(
         scenario="多头",
-        condition=f"价格站稳 ¥{nearest_support}（支撑位）并有效突破 ¥{nearest_resist}",
-        target=second_resist,
-        target_desc=f"目标看 ¥{second_resist}（次级压力），强势可看 ¥{round(second_resist*1.05, 3)}",
+        condition=f"价格站稳 ¥{_p(nearest_support)}（支撑位）并有效突破 ¥{_p(nearest_resist)}",
+        target=round(second_resist, 2),
+        target_desc=f"目标看 ¥{_p(second_resist)}（次级压力），强势可看 ¥{_p(second_resist*1.05)}",
         probability=bull_prob,
     )
 
-    # 空头情景
     bear = ScenarioAnalysis(
         scenario="空头",
-        condition=f"价格有效跌破 ¥{nearest_support}（支撑失守）",
-        target=round(nearest_support * 0.93, 3),
-        target_desc=f"下方支撑 ¥{round(nearest_support*0.93, 3)}，若继续弱势则看 ¥{round(nearest_support*0.87, 3)}",
+        condition=f"价格有效跌破 ¥{_p(nearest_support)}（支撑失守）",
+        target=round(nearest_support * 0.93, 2),
+        target_desc=f"下方支撑 ¥{_p(nearest_support*0.93)}，若继续弱势则看 ¥{_p(nearest_support*0.87)}",
         probability="中",
     )
     return bull, bear
@@ -260,11 +259,17 @@ def _near_term_outlook(c_d, price: float, trend_dir: str,
         return f"末笔上涨力度较强（{power:.2f}），短期动能尚在，持仓关注压力位能否突破。"
 
 
+def _p(v: float) -> str:
+    """格式化价格为2位小数字符串，避免浮点精度问题。"""
+    return f"{round(float(v), 2):.2f}"
+
+
 def _operation_guide(c_d, price: float, trend_dir: str,
                      position: str, key_levels: list[KeyLevel]) -> str:
     supports = [l for l in key_levels if l.level_type == "支撑" and l.price < price]
-    stop = supports[0].price * 0.97 if supports else round(price * 0.92, 3)
-    target = next((l.price for l in key_levels if l.level_type == "压力" and l.price > price), round(price * 1.08, 3))
+    stop = round(supports[0].price * 0.97, 2) if supports else round(price * 0.92, 2)
+    target_val = next((l.price for l in key_levels if l.level_type == "压力" and l.price > price),
+                      round(price * 1.08, 2))
 
     if not c_d.bi_list:
         return "数据不足，无法给出操作指引"
@@ -273,19 +278,21 @@ def _operation_guide(c_d, price: float, trend_dir: str,
     if last_bi.direction.value == "向下":
         if position == "趋势末期":
             return (f"末笔下跌背驰，潜在买点区域。"
-                    f"激进：可在 ¥{round(last_bi.low*1.005,3)} 附近分批试仓；"
-                    f"止损设 ¥{round(last_bi.low*0.97,3)}（末笔低点-3%）；"
-                    f"目标看 ¥{target}。")
+                    f"激进：可在 ¥{_p(last_bi.low*1.005)} 附近分批试仓；"
+                    f"止损设 ¥{_p(last_bi.low*0.97)}（末笔低点-3%）；"
+                    f"目标看 ¥{_p(target_val)}。")
         else:
-            return f"当前下跌走势尚未结束，建议观望，等待企稳信号后再介入。"
+            return "当前下跌走势尚未结束，建议观望，等待企稳信号后再介入。"
     else:
         if position in ("趋势末期",):
+            pullback = _p(supports[0].price if supports else price * 0.95)
             return (f"上涨背驰信号，建议逐步减仓。"
-                    f"激进空仓者可等待回调 ¥{supports[0].price if supports else round(price*0.95,3)} 附近再考虑介入。")
+                    f"激进空仓者可等待回调 ¥{pullback} 附近再考虑介入。")
+        pullback = _p(supports[0].price if supports else price * 0.95)
         return (f"趋势向上，持有跟涨。"
-                f"已持仓者止损上移至 ¥{stop}；"
-                f"未持仓者等待回调至 ¥{supports[0].price if supports else round(price*0.95,3)} 附近介入，"
-                f"目标 ¥{target}。")
+                f"已持仓者止损上移至 ¥{_p(stop)}；"
+                f"未持仓者等待回调至 ¥{pullback} 附近介入，"
+                f"目标 ¥{_p(target_val)}。")
 
 
 def _risk_warning(trend_dir: str, position: str) -> str:

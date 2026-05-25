@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>推荐追踪 — 股票分析系统</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -36,7 +37,7 @@
 </head>
 <body>
 <nav class="nav">
-  <span class="nav-brand">📈 交易分析系统</span>
+  <span class="nav-brand">📈 交易助手</span>
   <a href="/">首页</a>
   <a href="/report">板块报告</a>
   <a href="/recommend">买卖点推荐</a>
@@ -119,7 +120,7 @@ async function loadStats() {
   const pnl = data.avg_pnl;
   const pnlEl = document.getElementById('stat-avg-pnl');
   pnlEl.textContent = pnl != null ? (pnl >= 0 ? '+' : '') + pnl + '%' : '-';
-  pnlEl.className = 'stat-value ' + (pnl >= 0 ? 'up' : pnl != null ? 'down' : 'neutral');
+  pnlEl.className = 'stat-value ' + (pnl == null ? 'neutral' : pnl >= 0 ? 'up' : 'down');
 
   // 历史
   const recent = data.recent || [];

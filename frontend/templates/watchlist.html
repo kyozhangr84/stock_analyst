@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>我的关注 — 股票分析系统</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -67,7 +68,7 @@
 </head>
 <body>
 <nav class="nav">
-  <span class="nav-brand">📈 交易分析系统</span>
+  <span class="nav-brand">📈 交易助手</span>
   <a href="/">首页</a>
   <a href="/report">板块</a>
   <a href="/recommend">推荐</a>
@@ -104,25 +105,34 @@
 </div>
 
 <script>
-async function loadAnalysis(force = false) {
+function loadAnalysis(force = false) {
+  if (!force) {
+    // SYNC: 立即从缓存渲染
+    const cached = ClientCache.get('watchlist_analysis');
+    if (cached && cached.analysis) {
+      renderAnalysis(cached.analysis);
+      document.getElementById('status').textContent =
+        `${cached.analysis.length}只 · 缓存数据 · 后台刷新中`;
+      _refreshAnalysis(false);  // 静默后台更新
+      return;
+    }
+  }
+  // 无缓存或强制刷新
+  document.getElementById('status').textContent = '加载中...';
+  document.getElementById('cards').innerHTML = skeleton(3);
+  _refreshAnalysis(true, force);
+}
+
+async function _refreshAnalysis(showResult = true, force = false) {
   document.getElementById('btn-analyze').disabled = true;
-  document.getElementById('status').textContent = '分析中（从缓存加载约1秒，首次分析约10-30秒）...';
-  document.getElementById('cards').innerHTML = '';
-
-  // 先显示骨架
-  const watchResp = await fetch('/api/watchlist').then(r => r.json());
-  const stocks = watchResp.stocks || [];
-  document.getElementById('cards').innerHTML = stocks.map(s =>
-    `<div class="loading-card"><div class="spinner"></div><div><strong>${s.name}(${s.symbol})</strong> 分析中...</div></div>`
-  ).join('');
-
   try {
     const url = force ? '/api/watchlist/analysis?refresh=true' : '/api/watchlist/analysis';
     const data = await fetch(url).then(r => r.json());
-    renderAnalysis(data.analysis || []);
-    document.getElementById('status').textContent = `完成 ${data.count}只`;
+    ClientCache.set('watchlist_analysis', data, 7200);
+    if (showResult || force) renderAnalysis(data.analysis || []);
+    document.getElementById('status').textContent = `${data.count}只 · 已更新`;
   } catch(e) {
-    document.getElementById('status').textContent = '失败: ' + e.message;
+    document.getElementById('status').textContent = '加载失败: ' + e.message;
   }
   document.getElementById('btn-analyze').disabled = false;
 }

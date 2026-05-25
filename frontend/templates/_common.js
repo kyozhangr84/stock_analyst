@@ -55,7 +55,7 @@ async function cachedFetch(url, cacheKey, ttlSec, {swr = true} = {}) {
       // 后台悄悄刷新，不阻塞当前渲染
       fetch(url).then(r => r.json()).then(d => ClientCache.set(cacheKey, d, ttlSec)).catch(() => {});
     }
-    return {...cached, _fromCache: true};
+    return {...cached, _cached: true};
   }
   const data = await fetch(url).then(r => r.json());
   ClientCache.set(cacheKey, data, ttlSec);
@@ -226,7 +226,50 @@ function initNav() {
 
 // 页面就绪后自动初始化
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initNav);
+  document.addEventListener('DOMContentLoaded', () => { initNav(); _initMarketStatus(); });
 } else {
   initNav();
+  _initMarketStatus();
+}
+
+// ─── 市场状态 ────────────────────────────────────────────────
+
+let _marketStatus = null;
+
+async function _initMarketStatus() {
+  try {
+    const data = await cachedFetch('/api/market-status', 'market_status', 300, {swr: false});
+    _marketStatus = data;
+    _renderMarketBadge(data);
+  } catch(e) {}
+}
+
+function _renderMarketBadge(data) {
+  const nav = document.querySelector('nav.nav, nav[class*="nav"]');
+  if (!nav) return;
+
+  // 移除已有的市场状态徽标
+  const existing = nav.querySelector('.market-badge-nav');
+  if (existing) existing.remove();
+
+  const badge = document.createElement('span');
+  badge.className = 'market-badge-nav';
+  const color = data.is_trading ? '#34d399' : '#6b7280';
+  const bg    = data.is_trading ? '#0f2018' : '#1f2937';
+  badge.style.cssText = `
+    margin-left: auto; font-size: 11px; padding: 3px 8px; border-radius: 10px;
+    background: ${bg}; color: ${color}; white-space: nowrap; flex-shrink: 0;
+    border: 1px solid ${data.is_trading ? '#14532d' : '#374151'};
+  `;
+  badge.title = data.price_note;
+  badge.textContent = data.is_trading ? '🟢 交易中' : `⚫ ${data.status}`;
+  nav.appendChild(badge);
+}
+
+/** 获取市场状态（同步，从缓存）*/
+function getMarketStatus() { return _marketStatus; }
+
+/** 自适应刷新间隔（开市30秒，休市1小时）*/
+function adaptiveRefreshInterval() {
+  return (_marketStatus?.update_interval_sec || 3600) * 1000;
 }

@@ -96,17 +96,48 @@ const urlName = urlParams.get('name') || '';
 let chartInstance = null;
 let klineData = null;
 
-async function loadDetail() {
-  const [detailResp, klinesResp] = await Promise.all([
+function loadDetail() {
+  // SYNC: 立即从缓存渲染
+  const cacheKey = `stock_detail_${symbol}`;
+  const cached = ClientCache.get(cacheKey);
+  if (cached) {
+    renderDetail(cached);
+    _updatePriceNote();
+  }
+
+  // ASYNC: 后台刷新（或首次加载）
+  Promise.all([
     fetch(`/api/stock-detail/${symbol}?name=${encodeURIComponent(urlName)}`).then(r => r.json()),
     fetch(`/api/stock-klines/${symbol}?period=daily&count=120`).then(r => r.json()),
-  ]);
-  klineData = klinesResp;
-  // 更新页面title（有了真实名称后）
-  if (detailResp.name && detailResp.name !== symbol) {
-    document.title = `${detailResp.name}(${symbol}) — 交易分析`;
+  ]).then(([detailResp, klinesResp]) => {
+    klineData = klinesResp;
+    ClientCache.set(cacheKey, detailResp, TTL.stockDetail);
+    if (detailResp.name && detailResp.name !== symbol) {
+      document.title = `${detailResp.name}(${symbol}) — 交易分析`;
+    }
+    renderDetail(detailResp);
+    _updatePriceNote();
+    if (!chartInstance) renderChart(klineData);
+  }).catch(e => console.warn('详情加载失败:', e));
+}
+
+function _updatePriceNote() {
+  const ms = getMarketStatus();
+  const noteEl = document.getElementById('price-note');
+  if (!noteEl) return;
+  if (ms) {
+    const color = ms.is_trading ? '#34d399' : '#6b7280';
+    noteEl.innerHTML = `<span style="color:${color}">${ms.price_note}</span>`;
+    // 开市时每30秒刷新价格
+    if (ms.is_trading && !window._priceRefreshTimer) {
+      window._priceRefreshTimer = setInterval(() => {
+        fetch(`/api/stock-detail/${symbol}?name=`).then(r=>r.json()).then(d => {
+          const el = document.getElementById('stock-price');
+          if (el) el.textContent = `¥${d.current_price}`;
+        }).catch(()=>{});
+      }, 30000);
+    }
   }
-  renderDetail(detailResp);
 }
 
 function renderDetail(d) {
@@ -138,7 +169,8 @@ function renderDetail(d) {
       </div>
     </div>
     <div style="text-align:right">
-      <div class="price-big neutral">¥${d.current_price}</div>
+      <div class="price-big neutral" id="stock-price">¥${d.current_price}</div>
+      <div id="price-note" style="font-size:11px;color:#6b7280;margin-top:3px"></div>
       <div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
         <button class="btn btn-sm" onclick="addWatch()">⭐ 加入关注</button>
         <button class="btn btn-sm" onclick="loadDetail()">🔄 刷新</button>
