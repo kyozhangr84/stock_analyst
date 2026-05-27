@@ -143,6 +143,16 @@ function initNav() {
         z-index: 500 !important;
         background: #111827 !important;
         border-bottom: 1px solid #1f2937 !important;
+        flex-wrap: wrap !important;
+        overflow: hidden !important;
+        height: auto !important;
+        min-height: 52px !important;
+      }
+      @media (max-width: 900px) {
+        nav.nav, .nav { padding: 4px 12px !important; gap: 1px !important; }
+        nav.nav a, .nav a { font-size: 12px !important; padding: 4px 7px !important; }
+        .nav-brand { font-size: 14px !important; margin-right: 4px !important; }
+        .market-badge-nav { display: none !important; }
       }
       /* 点击态 */
       .nav a:active { background: #2563eb !important; color: white !important; }

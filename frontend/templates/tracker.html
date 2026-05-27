@@ -44,6 +44,8 @@
   <a href="/watchlist">⭐ 关注</a>
   <a href="/positions">仓位管理</a>
   <a href="/tracker" class="active">推荐追踪</a>
+
+  <a href="/backtest">策略回测</a>
 </nav>
 
 <div class="container">
@@ -135,7 +137,7 @@ async function loadStats() {
       <td style="font-size:12px">${r.signal}</td>
       <td>${r.score}</td>
       <td>${r.entry_price ? '¥'+r.entry_price : '-'}</td>
-      <td class="down">${r.stop_loss ? '¥'+r.stop_loss : '-'}</td>
+      <td class="warn">${r.stop_loss ? '¥'+r.stop_loss : '-'}</td>
       <td>${r.exit_price ? '¥'+r.exit_price : '-'}</td>
       <td>${pnlStr}</td>
       <td><span class="badge ${resultMap[r.result] || 'badge-pending'}">${res}</span></td>
@@ -154,7 +156,7 @@ async function loadPending() {
         <td style="font-size:12px">${r.signal}</td>
         <td>${r.score}</td>
         <td class="up">${r.entry_price ? '¥'+r.entry_price : '-'}</td>
-        <td class="down">${r.stop_loss ? '¥'+r.stop_loss : '-'}</td>
+        <td class="warn">${r.stop_loss ? '¥'+r.stop_loss : '-'}</td>
         <td class="up">${r.target_price ? '¥'+r.target_price : '-'}</td>
         <td>¥${r.current_price_at_rec || '-'}</td>
         <td><button class="btn btn-sm" onclick="openUpdate('${r.symbol}','${r.date}')">更新结果</button></td>
