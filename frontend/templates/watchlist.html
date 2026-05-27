@@ -54,7 +54,7 @@
   .level-support { background: #0f2018; color: #34d399; border: 1px solid #14532d; }
   .level-resist  { background: #1a0a0a; color: #f87171; border: 1px solid #7f1d1d; }
   .risk-box { font-size: 11px; color: #6b7280; margin-top: 8px; }
-  .confidence-badge { position: absolute; top: 14px; right: 14px; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .confidence-badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-top: 6px; }
   .conf-high { background: #14532d; color: #86efac; }
   .conf-mid  { background: #292524; color: #d4a574; }
   .conf-low  { background: #374151; color: #9ca3af; }
@@ -163,7 +163,6 @@ function renderAnalysis(items) {
 
     return `
     <div class="stock-card">
-      <span class="confidence-badge ${confClass(item.confidence)}">置信度: ${item.confidence}</span>
       <div class="card-header">
         <div>
           <div class="stock-name" style="cursor:pointer;color:#60a5fa" onclick="window.location='/stock/${item.symbol}?name=${encodeURIComponent(item.name)}'">${item.name} →</div>
@@ -172,8 +171,9 @@ function renderAnalysis(items) {
             <span style="font-size:12px;font-family:monospace;color:#6b7280">${item.symbol}</span>
           </div>
         </div>
-        <div class="price-block">
-          <div class="price-val neutral">¥${item.current_price}</div>
+        <div class="price-block" style="text-align:right">
+          <div class="price-val neutral">¥${item.current_price ?? '-'}</div>
+          <span class="confidence-badge ${confClass(item.confidence)}">置信度: ${item.confidence}</span>
         </div>
       </div>
 
