@@ -3,9 +3,8 @@
 __pycache__/
 *.pyc
 *.pyo
-data/cache/
 logs/
-*.db
 *.db-shm
 *.db-wal
+# data/cache/*.db 已通过 git add -f 强制加入追踪，不在此处忽略
 *.jsonl
